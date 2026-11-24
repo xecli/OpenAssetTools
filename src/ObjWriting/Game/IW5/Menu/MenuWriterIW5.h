@@ -15,5 +15,6 @@ namespace menu
         virtual void WriteMenu(const IW5::menuDef_t& menu) = 0;
     };
 
-    std::unique_ptr<IWriterIW5> CreateMenuWriterIW5(std::ostream& stream);
+    // storedStatementForm writes every parenthesis a statement stores, so that the linked statement has the same entries.
+    std::unique_ptr<IWriterIW5> CreateMenuWriterIW5(std::ostream& stream, bool storedStatementForm = false);
 } // namespace menu

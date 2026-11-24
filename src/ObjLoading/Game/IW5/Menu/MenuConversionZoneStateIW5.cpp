@@ -36,6 +36,25 @@ Statement_s* MenuConversionZoneState::AddFunction(const std::string& functionNam
     return function;
 }
 
+Statement_s* MenuConversionZoneState::AddFunctionAt(const std::string& functionName, Statement_s* function, const size_t index)
+{
+    if (index < m_functions.size() && m_functions[index])
+        return AddFunction(functionName, function);
+
+    if (index >= m_functions.size())
+        m_functions.resize(index + 1, nullptr);
+    m_functions[index] = function;
+    m_function_by_name.emplace(std::make_pair(functionName, function));
+
+    return function;
+}
+
+void MenuConversionZoneState::ReserveFunctionSlots(const size_t count)
+{
+    if (m_functions.size() < count)
+        m_functions.resize(count, nullptr);
+}
+
 size_t MenuConversionZoneState::AddStaticDvar(const std::string& dvarName)
 {
     const auto foundDvar = m_dvars_by_name.find(dvarName);
@@ -54,6 +73,70 @@ size_t MenuConversionZoneState::AddStaticDvar(const std::string& dvarName)
     m_dvars_by_name.emplace(std::make_pair(dvarName, staticDvarIndex));
 
     return staticDvarIndex;
+}
+
+namespace
+{
+    std::string StatementKey(const Statement_s* statement)
+    {
+        // Strings come from AddString and functions from AddFunction, so equal pointers mean equal values.
+        std::string key;
+        key.reserve(sizeof(void*) + static_cast<size_t>(statement->numEntries) * 12u);
+        const auto append = [&key](const auto& value)
+        {
+            key.append(reinterpret_cast<const char*>(&value), sizeof(value));
+        };
+        append(statement->supportingData);
+        for (auto i = 0; i < statement->numEntries; i++)
+        {
+            const auto& entry = statement->entries[i];
+            append(entry.type);
+            if (entry.type == EET_OPERATOR)
+            {
+                append(entry.data.op);
+                continue;
+            }
+
+            append(entry.data.operand.dataType);
+            switch (entry.data.operand.dataType)
+            {
+            case VAL_INT:
+                append(entry.data.operand.internals.intVal);
+                break;
+            case VAL_FLOAT:
+                append(entry.data.operand.internals.floatVal);
+                break;
+            case VAL_STRING:
+                append(entry.data.operand.internals.stringVal.string);
+                break;
+            case VAL_FUNCTION:
+                append(entry.data.operand.internals.function);
+                break;
+            default:
+                append(entry.data.operand.internals.intVal);
+                break;
+            }
+        }
+
+        return key;
+    }
+} // namespace
+
+Statement_s* MenuConversionZoneState::FindOrAddStatement(Statement_s* statement)
+{
+    const auto existing = m_statements_by_content.emplace(StatementKey(statement), statement);
+    return existing.first->second;
+}
+
+void MenuConversionZoneState::AddStatement(Statement_s* statement)
+{
+    m_statements_by_content.emplace(StatementKey(statement), statement);
+}
+
+Statement_s* MenuConversionZoneState::FindOrAddFunctionStatement(Statement_s* statement)
+{
+    const auto existing = m_function_statements_by_content.emplace(StatementKey(statement), statement);
+    return existing.first->second;
 }
 
 const char* MenuConversionZoneState::AddString(const std::string& str)

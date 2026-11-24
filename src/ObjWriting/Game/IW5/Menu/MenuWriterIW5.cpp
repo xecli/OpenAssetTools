@@ -6,6 +6,8 @@
 
 #include <cassert>
 #include <cmath>
+#include <cstdint>
+#include <format>
 #include <limits>
 #include <sstream>
 
@@ -55,8 +57,9 @@ namespace
     class MenuWriter final : public menu::AbstractBaseWriter, public menu::IWriterIW5
     {
     public:
-        explicit MenuWriter(std::ostream& stream)
-            : AbstractBaseWriter(stream)
+        MenuWriter(std::ostream& stream, const bool storedStatementForm)
+            : AbstractBaseWriter(stream),
+              m_stored_statement_form(storedStatementForm)
         {
         }
 
@@ -324,8 +327,14 @@ namespace
             switch (operand.dataType)
             {
             case VAL_FLOAT:
-                m_stream << operand.internals.floatVal;
+            {
+                // A float operand needs a decimal point, or it is read back as an int operand.
+                auto value = FloatValue(operand.internals.floatVal);
+                if (value.find('.') == std::string::npos)
+                    value += ".0";
+                m_stream << value;
                 break;
+            }
 
             case VAL_INT:
                 m_stream << operand.internals.intVal;
@@ -371,6 +380,13 @@ namespace
 
         void WriteStatementFunctionArguments(const Statement_s& statement, size_t startOffset, size_t endOffset) const
         {
+            // The stored form keeps the groups around function arguments, so linking the text gives the same entries.
+            if (m_stored_statement_form)
+            {
+                WriteStatementEntryRange(statement, startOffset, endOffset);
+                return;
+            }
+
             while (startOffset + 2 < endOffset && statement.entries[startOffset].type == EET_OPERATOR && statement.entries[startOffset].data.op == OP_LEFTPAREN)
             {
                 if (FindStatementClosingParenthesis(statement, startOffset) != endOffset - 1)
@@ -388,6 +404,32 @@ namespace
             if (!statement.entries || statement.numEntries < 0)
                 return;
 
+            // A stored statement lacks the closing parenthesis its text ends with; writing the statement closes every
+            // parenthesis, which gives that text back (the menu compiler leaves it out again). A statement that lacks
+            // another count of closing parentheses is written as "unclosed(n, x)".
+            if (m_stored_statement_form && statement.numEntries > 0)
+            {
+                auto open = 0;
+                for (auto i = 0; i < statement.numEntries; i++)
+                {
+                    if (statement.entries[i].type != EET_OPERATOR)
+                        continue;
+                    if (statement.entries[i].data.op == OP_LEFTPAREN || statement.entries[i].data.op >= OP_COUNT)
+                        open++;
+                    else if (statement.entries[i].data.op == OP_RIGHTPAREN)
+                        open--;
+                }
+                const auto& last = statement.entries[statement.numEntries - 1];
+                const auto endsWithClosingParenthesis = last.type == EET_OPERATOR && last.data.op == OP_RIGHTPAREN;
+                if (open != 1 && (open != 0 || endsWithClosingParenthesis))
+                {
+                    m_stream << "unclosed(" << open << ", ";
+                    WriteStatementEntryRange(statement, 0, static_cast<size_t>(statement.numEntries));
+                    m_stream << ")";
+                    return;
+                }
+            }
+
             WriteStatementEntryRange(statement, 0, static_cast<size_t>(statement.numEntries));
         }
 
@@ -395,6 +437,13 @@ namespace
         {
             if (!statement.entries || statement.numEntries < 0)
                 return;
+
+            // In the stored form every other parenthesis of the statement is written, so linking the text gives the same entries.
+            if (m_stored_statement_form)
+            {
+                WriteStatement(statement);
+                return;
+            }
 
             const auto statementEnd = static_cast<size_t>(statement.numEntries);
 
@@ -462,6 +511,18 @@ namespace
             return;
 #endif
 
+            if (m_stored_statement_form)
+            {
+                if (!script || !script[0])
+                {
+                    Indent();
+                    m_stream << "emptyScript;\n";
+                    return;
+                }
+                WriteStoredScript(script);
+                return;
+            }
+
             const auto tokenList = CreateScriptTokenList(script);
 
             auto isNewStatement = true;
@@ -496,8 +557,53 @@ namespace
                 m_stream << ";\n";
         }
 
+        // A script as stored: quoted tokens stay quoted, others are written bare, every statement end (also of an empty
+        // statement) is written and a last statement without one is left open.
+        void WriteStoredScript(const char* script) const
+        {
+            auto isNewStatement = true;
+            for (const auto& [token, quoted] : CreateStoredScriptTokenList(script))
+            {
+                if (!quoted && token == ";")
+                {
+                    if (isNewStatement)
+                        Indent();
+                    m_stream << ";\n";
+                    isNewStatement = true;
+                    continue;
+                }
+
+                if (isNewStatement)
+                {
+                    Indent();
+                    isNewStatement = false;
+                }
+                else
+                    m_stream << " ";
+
+                if (quoted)
+                    WriteEscapedString(token);
+                else
+                    m_stream << token;
+            }
+
+            if (!isNewStatement)
+                m_stream << "\n";
+        }
+
         void WriteMenuEventHandlerSet(const MenuEventHandlerSet* eventHandlerSet)
         {
+            // Stored sets can hold two scripts in a row; "scriptBreak" keeps them apart.
+            const auto writeScriptBreak = [this](const MenuEventHandler* previous, const MenuEventHandler* current)
+            {
+                if (m_stored_statement_form && previous && current && previous->eventType == EVENT_UNCONDITIONAL && current->eventType == EVENT_UNCONDITIONAL)
+                {
+                    Indent();
+                    m_stream << "scriptBreak;\n";
+                }
+            };
+            const MenuEventHandler* previousHandler = nullptr;
+
             Indent();
             m_stream << "{\n";
             IncIndent();
@@ -507,6 +613,8 @@ namespace
                 const auto* eventHandler = eventHandlerSet->eventHandlers[eventHandlerIndex];
                 if (!eventHandler)
                     continue;
+                writeScriptBreak(previousHandler, eventHandler);
+                previousHandler = eventHandler;
 
                 switch (eventHandler->eventType)
                 {
@@ -577,8 +685,8 @@ namespace
         {
             Indent();
             WriteKey(propertyKey);
-            m_stream << rect.x << " " << rect.y << " " << rect.w << " " << rect.h << " " << static_cast<int>(rect.horzAlign) << " "
-                     << static_cast<int>(rect.vertAlign) << "\n";
+            m_stream << FloatValue(rect.x) << " " << FloatValue(rect.y) << " " << FloatValue(rect.w) << " " << FloatValue(rect.h) << " "
+                     << static_cast<int>(rect.horzAlign) << " " << static_cast<int>(rect.vertAlign) << "\n";
         }
 
         void WriteMaterialProperty(const std::string& propertyKey, const Material* material) const
@@ -630,6 +738,26 @@ namespace
             Indent();
             WriteKey(propertyKey);
             m_stream << "{ ";
+
+            // The stored form keeps the quoting of each token.
+            if (m_stored_statement_form)
+            {
+                auto first = true;
+                for (const auto& [token, quoted] : CreateStoredScriptTokenList(value))
+                {
+                    if (!first)
+                        m_stream << ";";
+                    first = false;
+                    if (quoted)
+                        WriteEscapedString(token);
+                    else
+                        m_stream << token;
+                }
+                if (!first)
+                    m_stream << " ";
+                m_stream << "}\n";
+                return;
+            }
 
             const auto tokenList = CreateScriptTokenList(value);
             auto firstToken = true;
@@ -745,6 +873,18 @@ namespace
                 return;
 
             const auto& editField = *item.typeData.editField;
+            // The stored form writes every value of the edit field, which links back to the same edit field.
+            if (m_stored_statement_form)
+            {
+                WriteStringProperty("dvar", item.dvar);
+                WriteStringProperty("localvar", item.localVar);
+                Indent();
+                WriteKey("editField");
+                m_stream << FloatValue(editField.minVal) << " " << FloatValue(editField.maxVal) << " " << FloatValue(editField.stepVal) << " "
+                         << FloatValue(editField.range) << " " << editField.maxChars << " " << editField.maxCharsGotoNext << " " << editField.maxPaintChars
+                         << " " << editField.paintOffset << "\n";
+                return;
+            }
             if (std::fabs(-1.0f - editField.stepVal) >= std::numeric_limits<float>::epsilon()
                 || std::fabs(-1.0f - editField.minVal) >= std::numeric_limits<float>::epsilon()
                 || std::fabs(-1.0f - editField.maxVal) >= std::numeric_limits<float>::epsilon())
@@ -837,8 +977,20 @@ namespace
             WriteIntProperty("style", item.window.style, 0);
             WriteKeywordProperty("decoration", item.window.staticFlags & WINDOW_FLAG_DECORATION);
             WriteKeywordProperty("autowrapped", item.window.staticFlags & WINDOW_FLAG_AUTO_WRAPPED);
+            if (m_stored_statement_form)
+                WriteFlagsProperty("staticFlags", item.window.staticFlags & ~ITEM_STATIC_FLAGS_WITH_KEYWORDS);
             WriteKeywordProperty("horizontalscroll", item.window.staticFlags & WINDOW_FLAG_HORIZONTAL_SCROLL);
             WriteIntProperty("type", item.type, ITEM_TYPE_TEXT);
+            // The stored form keeps the word an item type without type data holds (stock owner draw items hold leftover
+            // values there).
+            if (m_stored_statement_form && !ItemTypeHasTypeData(item.type) && item.typeData.data)
+            {
+                Indent();
+                WriteKey("storedTypeData");
+                m_stream << std::format("0x{:08x}", static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(item.typeData.data))) << "\n";
+            }
+            if (item.dataType != item.type)
+                WriteIntProperty("dataType", item.dataType, -1);
             WriteIntProperty("border", item.window.border, 0);
             WriteFloatProperty("borderSize", item.window.borderSize, 0.0f);
 
@@ -858,7 +1010,11 @@ namespace
             WriteIntProperty("textstyle", item.textStyle, 0);
             WriteIntProperty("textfont", item.fontEnum, 0);
             WriteColorProperty("backcolor", item.window.backColor, COLOR_0000);
-            WriteColorProperty("forecolor", item.window.foreColor, COLOR_1111);
+            // The stored form writes the forecolor whenever the item sets it, so that its flag links back.
+            if (m_stored_statement_form && (item.window.dynamicFlags[0] & WINDOW_FLAG_NON_DEFAULT_FORECOLOR))
+                WriteColorProperty("forecolor", item.window.foreColor, COLOR_FORCE_WRITE);
+            else
+                WriteColorProperty("forecolor", item.window.foreColor, COLOR_1111);
             WriteColorProperty("bordercolor", item.window.borderColor, COLOR_0000);
             WriteColorProperty("outlinecolor", item.window.outlineColor, COLOR_0000);
             WriteColorProperty("disablecolor", item.window.disableColor, COLOR_0000);
@@ -902,6 +1058,39 @@ namespace
             WriteMultiProperties(item);
             WriteEnumDvarProperties(item);
             WriteTickerProperties(item);
+            WriteOtherDvarProperty(item);
+        }
+
+        // The dvar of an item whose type data does not write it (an owner draw item showing a dvar, for example).
+        void WriteOtherDvarProperty(const itemDef_s& item) const
+        {
+            switch (item.type)
+            {
+            case ITEM_TYPE_TEXT:
+            case ITEM_TYPE_EDITFIELD:
+            case ITEM_TYPE_NUMERICFIELD:
+            case ITEM_TYPE_SLIDER:
+            case ITEM_TYPE_YESNO:
+            case ITEM_TYPE_BIND:
+            case ITEM_TYPE_VALIDFILEFIELD:
+            case ITEM_TYPE_DECIMALFIELD:
+            case ITEM_TYPE_UPREDITFIELD:
+            case ITEM_TYPE_EMAILFIELD:
+            case ITEM_TYPE_PASSWORDFIELD:
+                if (item.typeData.editField)
+                    return;
+                break;
+            case ITEM_TYPE_MULTI:
+                if (item.typeData.multi)
+                    return;
+                break;
+            case ITEM_TYPE_DVARENUM:
+                return;
+            default:
+                break;
+            }
+
+            WriteStringProperty("dvar", item.dvar);
         }
 
         void WriteItemDefs(const itemDef_s* const* items, const size_t itemCount)
@@ -953,6 +1142,9 @@ namespace
             WriteKeywordProperty("hiddenDuringUI", menu.window.staticFlags & WINDOW_FLAG_HIDDEN_DURING_UI);
             WriteStringProperty("allowedBinding", menu.data->allowedBinding);
             WriteKeywordProperty("textOnlyFocus", menu.window.staticFlags & WINDOW_FLAG_TEXT_ONLY_FOCUS);
+            if (m_stored_statement_form)
+                WriteFlagsProperty("staticFlags", menu.window.staticFlags & ~MENU_STATIC_FLAGS_WITH_KEYWORDS);
+            WriteIntProperty("priority", menu.data->priority, 0);
 
             if (HasStatement(menu.data->visibleExp))
                 WriteStatementProperty("visible", menu.data->visibleExp, true);
@@ -974,13 +1166,22 @@ namespace
             WriteItemKeyHandlers(menu.data->onKey);
             WriteItemDefs(menu.items, menu.itemCount);
         }
+
+        // Window static flags that have a keyword of their own; the stored form writes any other flag with "staticFlags".
+        static constexpr unsigned MENU_STATIC_FLAGS_WITH_KEYWORDS =
+            WINDOW_FLAG_SCREEN_SPACE | WINDOW_FLAG_DECORATION | WINDOW_FLAG_OUT_OF_BOUNDS_CLICK | WINDOW_FLAG_POPUP | WINDOW_FLAG_LEGACY_SPLIT_SCREEN_SCALE
+            | WINDOW_FLAG_HIDDEN_DURING_SCOPE | WINDOW_FLAG_HIDDEN_DURING_FLASH_BANG | WINDOW_FLAG_HIDDEN_DURING_UI | WINDOW_FLAG_TEXT_ONLY_FOCUS;
+        static constexpr unsigned ITEM_STATIC_FLAGS_WITH_KEYWORDS = WINDOW_FLAG_DECORATION | WINDOW_FLAG_AUTO_WRAPPED | WINDOW_FLAG_HORIZONTAL_SCROLL;
+        static constexpr inline float COLOR_FORCE_WRITE[4]{-1.0f, -1.0f, -1.0f, -1.0f};
+
+        const bool m_stored_statement_form;
     };
 } // namespace
 
 namespace menu
 {
-    std::unique_ptr<IWriterIW5> CreateMenuWriterIW5(std::ostream& stream)
+    std::unique_ptr<IWriterIW5> CreateMenuWriterIW5(std::ostream& stream, const bool storedStatementForm)
     {
-        return std::make_unique<MenuWriter>(stream);
+        return std::make_unique<MenuWriter>(stream, storedStatementForm);
     }
 } // namespace menu

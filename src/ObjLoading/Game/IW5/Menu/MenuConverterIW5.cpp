@@ -1,5 +1,6 @@
 #include "MenuConverterIW5.h"
 
+#include "Game/IW5/MenuConstantsIW5.h"
 #include "Menu/AbstractMenuConverter.h"
 #include "MenuConversionZoneStateIW5.h"
 #include "Parsing/Menu/Domain/EventHandler/CommonEventHandlerCondition.h"
@@ -7,6 +8,7 @@
 #include "Parsing/Menu/Domain/EventHandler/CommonEventHandlerSetLocalVar.h"
 #include "Parsing/Menu/Domain/Expression/CommonExpressionBaseFunctionCall.h"
 #include "Parsing/Menu/Domain/Expression/CommonExpressionCustomFunctionCall.h"
+#include "Parsing/Menu/Domain/Expression/CommonExpressionGroup.h"
 #include "Parsing/Menu/MenuAssetZoneState.h"
 #include "Parsing/Simple/Expression/SimpleExpressionBinaryOperation.h"
 #include "Parsing/Simple/Expression/SimpleExpressionConditionalOperator.h"
@@ -72,11 +74,11 @@ namespace
             if (materialName.empty())
                 return nullptr;
 
-            auto* materialDependency = m_context.LoadDependency<AssetMaterial>(materialName);
-            if (!materialDependency)
+            auto* material = m_dependency_loader.LoadMaterial(materialName, m_context);
+            if (!material)
                 throw MenuConversionException(std::format("Failed to load material \"{}\"", materialName), menu, item);
 
-            return materialDependency->Asset();
+            return material;
         }
 
         [[nodiscard]] snd_alias_list_t* ConvertSound(const std::string& soundName, const CommonMenuDef* menu, const CommonItemDef* item = nullptr) const
@@ -84,11 +86,11 @@ namespace
             if (soundName.empty())
                 return nullptr;
 
-            auto* soundDependency = m_context.LoadDependency<AssetSound>(soundName);
-            if (!soundDependency)
+            auto* sound = m_dependency_loader.LoadSound(soundName, m_context);
+            if (!sound)
                 throw MenuConversionException(std::format("Failed to load sound \"{}\"", soundName), menu, item);
 
-            return soundDependency->Asset();
+            return sound;
         }
 
         constexpr static expressionOperatorType_e UNARY_OPERATION_MAPPING[]{
@@ -121,6 +123,10 @@ namespace
 
         [[nodiscard]] bool IsOperation(const ISimpleExpression* expression) const
         {
+            // In the stored form the text has every parenthesis of the statement; none is added.
+            if (m_stored_form)
+                return false;
+
             if (!m_disable_optimizations && expression->IsStatic())
                 return false;
 
@@ -138,6 +144,10 @@ namespace
 
             const auto* dvarNameExpression = functionCall->m_args[0].get();
             if (!dvarNameExpression->IsStatic())
+                return false;
+            // Stock statements use the static dvar operations for a dvar named by one value; a name computed from several
+            // values keeps the dvar function.
+            if (m_stored_form && !dynamic_cast<const SimpleExpressionValue*>(dvarNameExpression))
                 return false;
 
             const auto staticDvarNameExpressionValue = dvarNameExpression->EvaluateStatic();
@@ -200,6 +210,60 @@ namespace
 
                 entries.emplace_back(expressionEntry{.type = EET_OPERATOR, .data = {.op = OP_RIGHTPAREN}});
             }
+
+            ConvertGroupAfterCall(gameStatement, entries, baseFunction->m_has_group_after, baseFunction->m_group_after.get(), menu, item);
+        }
+
+        // A parenthesized group stored right after a function call ("f(x) ()", "int() (x / 10)") is written back as stored.
+        void ConvertGroupAfterCall(Statement_s* gameStatement,
+                                   std::vector<expressionEntry>& entries,
+                                   const bool hasGroup,
+                                   const ISimpleExpression* group,
+                                   const CommonMenuDef* menu,
+                                   const CommonItemDef* item) const
+        {
+            if (!hasGroup)
+                return;
+
+            entries.emplace_back(expressionEntry{.type = EET_OPERATOR, .data = {.op = OP_LEFTPAREN}});
+            if (group)
+                ConvertExpressionEntry(gameStatement, entries, group, menu, item);
+            entries.emplace_back(expressionEntry{.type = EET_OPERATOR, .data = {.op = OP_RIGHTPAREN}});
+        }
+
+        Statement_s* FindOrConvertFunction(const std::string& lowerCaseFunctionName,
+                                           const std::string& functionName,
+                                           const CommonMenuDef* menu,
+                                           const CommonItemDef* item) const
+        {
+            auto* functionStatement = m_conversion_zone_state.FindFunction(lowerCaseFunctionName);
+            if (functionStatement)
+                return functionStatement;
+
+            // Function was not converted yet: Convert it now
+            const auto foundCommonFunction = m_parsing_zone_state.m_functions_by_name.find(lowerCaseFunctionName);
+            if (foundCommonFunction == m_parsing_zone_state.m_functions_by_name.end())
+                throw MenuConversionException(std::format("Failed to find definition for custom function \"{}\"", functionName), menu, item);
+
+            functionStatement = ConvertExpression(foundCommonFunction->second->m_value.get(), menu, item, false);
+            // Equal custom functions share one statement, as in the IW5 Xbox 360 stock menu lists (the later function slots
+            // point to the first one's statement).
+            if (m_dependency_loader.ShareEqualStatements())
+                functionStatement = m_conversion_zone_state.FindOrAddFunctionStatement(functionStatement);
+
+            // The dumper names a menu list's functions FUNC_<index>; in the stored form each goes back to its index, so a
+            // stock list with an empty function slot keeps it.
+            if (m_stored_form && lowerCaseFunctionName.starts_with("func_") && lowerCaseFunctionName.size() > 5
+                && std::ranges::all_of(lowerCaseFunctionName.substr(5),
+                                       [](const char c)
+                                       {
+                                           return c >= '0' && c <= '9';
+                                       }))
+            {
+                return m_conversion_zone_state.AddFunctionAt(lowerCaseFunctionName, functionStatement, std::stoul(lowerCaseFunctionName.substr(5)));
+            }
+
+            return m_conversion_zone_state.AddFunction(lowerCaseFunctionName, functionStatement);
         }
 
         void ConvertExpressionEntryCustomFunctionCall(Statement_s* gameStatement,
@@ -211,27 +275,13 @@ namespace
             std::string lowerCaseFunctionName(customFunction->m_function_name);
             utils::MakeStringLowerCase(lowerCaseFunctionName);
 
-            auto* functionStatement = m_conversion_zone_state.FindFunction(lowerCaseFunctionName);
-
-            if (!functionStatement)
-            {
-                // Function was not converted yet: Convert it now
-                const auto foundCommonFunction = m_parsing_zone_state.m_functions_by_name.find(lowerCaseFunctionName);
-
-                if (foundCommonFunction == m_parsing_zone_state.m_functions_by_name.end())
-                {
-                    throw MenuConversionException(
-                        std::format("Failed to find definition for custom function \"{}\"", customFunction->m_function_name), menu, item);
-                }
-
-                functionStatement = ConvertExpression(foundCommonFunction->second->m_value.get(), menu, item);
-                functionStatement = m_conversion_zone_state.AddFunction(lowerCaseFunctionName, functionStatement);
-            }
+            auto* functionStatement = FindOrConvertFunction(lowerCaseFunctionName, customFunction->m_function_name, menu, item);
 
             entries.emplace_back(expressionEntry{
                 .type = EET_OPERAND,
                 .data = {.operand = {.dataType = VAL_FUNCTION, .internals = {.function = functionStatement}}},
             });
+            ConvertGroupAfterCall(gameStatement, entries, customFunction->m_has_group_after, customFunction->m_group_after.get(), menu, item);
 
             // Statement uses custom function so it needs supporting data
             gameStatement->supportingData = m_conversion_zone_state.m_supporting_data;
@@ -326,6 +376,25 @@ namespace
             {
                 ConvertExpressionValue(entries, *value);
             }
+            else if (const auto* group = dynamic_cast<const CommonExpressionGroup*>(expression))
+            {
+                entries.emplace_back(expressionEntry{.type = EET_OPERATOR, .data = {.op = OP_LEFTPAREN}});
+                ConvertExpressionEntry(gameStatement, entries, group->m_expression.get(), menu, item);
+                entries.emplace_back(expressionEntry{.type = EET_OPERATOR, .data = {.op = OP_RIGHTPAREN}});
+                ConvertGroupAfterCall(gameStatement, entries, group->m_has_group_after, group->m_group_after.get(), menu, item);
+            }
+            else if (const auto* argumentGroup = dynamic_cast<const CommonExpressionArgumentGroup*>(expression))
+            {
+                // The game's evaluator reads the listed values as arguments of the enclosing function call.
+                entries.emplace_back(expressionEntry{.type = EET_OPERATOR, .data = {.op = OP_LEFTPAREN}});
+                for (auto i = 0uz; i < argumentGroup->m_args.size(); i++)
+                {
+                    if (i > 0)
+                        entries.emplace_back(expressionEntry{.type = EET_OPERATOR, .data = {.op = OP_COMMA}});
+                    ConvertExpressionEntry(gameStatement, entries, argumentGroup->m_args[i].get(), menu, item);
+                }
+                entries.emplace_back(expressionEntry{.type = EET_OPERATOR, .data = {.op = OP_RIGHTPAREN}});
+            }
             else if (const auto* binary = dynamic_cast<const SimpleExpressionBinaryOperation*>(expression))
             {
                 ConvertExpressionEntryBinaryOperation(gameStatement, entries, binary, menu, item);
@@ -353,7 +422,13 @@ namespace
             }
         }
 
-        [[nodiscard]] Statement_s* ConvertExpression(const ISimpleExpression* expression, const CommonMenuDef* menu, const CommonItemDef* item = nullptr) const
+        // Equal expressions share one statement when the dependency loader asks for it, as the IW5 Xbox 360 stock zones do:
+        // without sharing, the Xbox 360 ui_mp rebuilt from its dumped menus needs about three times the stock VIRTUAL block.
+        // A custom function keeps its own statement, which later equal statements share. PC output is unchanged.
+        [[nodiscard]] Statement_s* ConvertExpression(const ISimpleExpression* expression,
+                                                     const CommonMenuDef* menu,
+                                                     const CommonItemDef* item = nullptr,
+                                                     const bool share = true) const
         {
             if (!expression)
                 return nullptr;
@@ -361,15 +436,102 @@ namespace
             auto* statement = m_memory.Alloc<Statement_s>();
 
             std::vector<expressionEntry> entries;
-            ConvertExpressionEntry(statement, entries, expression, menu, item);
+            // The game's menu compiler leaves out the last token of a statement when it is a closing parenthesis: every
+            // stock statement whose text ends with one ("when(x)", "f(x)") is stored without it. "unclosed(n, x)" gives
+            // the count where a stored statement differs from that.
+            const auto* unclosed = m_stored_form ? dynamic_cast<const CommonExpressionUnclosed*>(expression) : nullptr;
+            ConvertExpressionEntry(statement, entries, unclosed ? unclosed->m_expression.get() : expression, menu, item);
+            const auto isClosingParenthesis = [&entries]
+            {
+                return !entries.empty() && entries.back().type == EET_OPERATOR && entries.back().data.op == OP_RIGHTPAREN;
+            };
+            if (unclosed)
+            {
+                for (auto i = 0; i < unclosed->m_left_out; i++)
+                {
+                    if (!isClosingParenthesis())
+                        throw MenuConversionException("unclosed leaves out more closing parentheses than the statement ends with", menu, item);
+                    entries.pop_back();
+                }
+            }
+            else if (m_stored_form && isClosingParenthesis())
+                entries.pop_back();
 
             auto* outEntries = m_memory.Alloc<expressionEntry>(entries.size());
             std::memcpy(outEntries, entries.data(), sizeof(expressionEntry) * entries.size());
 
             statement->numEntries = static_cast<int>(entries.size());
             statement->entries = outEntries;
+            if (m_stored_form)
+                SetPersistentState(*statement);
 
+            if (!m_dependency_loader.ShareEqualStatements())
+                return statement;
+            if (share)
+                return m_conversion_zone_state.FindOrAddStatement(statement);
+            m_conversion_zone_state.AddStatement(statement);
             return statement;
+        }
+
+        // The game's evaluator reuses a statement's last result according to its persistent state flags: a negative
+        // value evaluates the statement once, bit 0 evaluates it again only when the player data changed, zero
+        // evaluates it every frame. Stock zones set them from the operations of the statement, as below (checked
+        // against every statement of the stock ui_mp and patch_ui_mp), with player data keys and execute times at -1
+        // and results at zero for each local client.
+        static constexpr int PERSISTENT_FLAG_CONSTANT = static_cast<int>(0x80000000u);
+        static constexpr int PERSISTENT_FLAG_PLAYER_DATA = 1;
+        // Operation numbers of g_expFunctionNames (and of the game's operationEnum).
+        static constexpr int OP_LOCALIZESTRING = 78;            // locstring
+        static constexpr int OP_GETPLAYERDATA = 107;            // getplayerdata
+        static constexpr int OP_GETPLAYERDATASPLITSCREEN = 108; // getplayerdatasplitscreen
+
+        [[nodiscard]] static bool IsConstantFunction(const int op)
+        {
+            // int, string, float, sin, cos, min, max and localize string give the same result for the same arguments.
+            return (op >= EXP_FUNC_INT && op <= EXP_FUNC_MAX) || op == OP_LOCALIZESTRING;
+        }
+
+        [[nodiscard]] static bool IsPlayerDataFunction(const int op)
+        {
+            return op == OP_GETPLAYERDATA || op == OP_GETPLAYERDATASPLITSCREEN;
+        }
+
+        static void SetPersistentState(Statement_s& statement)
+        {
+            auto dynamic = false;
+            auto playerData = false;
+            for (auto i = 0; i < statement.numEntries; i++)
+            {
+                const auto& entry = statement.entries[i];
+                if (entry.type == EET_OPERATOR)
+                {
+                    if (entry.data.op < OP_COUNT)
+                        continue;
+                    if (IsPlayerDataFunction(entry.data.op))
+                        playerData = true;
+                    else if (!IsConstantFunction(entry.data.op))
+                        dynamic = true;
+                }
+                else if (entry.data.operand.dataType == VAL_FUNCTION)
+                {
+                    // A custom function call reuses its result as the function's own statement does.
+                    const auto* function = entry.data.operand.internals.function;
+                    const auto functionFlags = function ? function->persistentState.flags : 0;
+                    if (functionFlags == 0)
+                        dynamic = true;
+                    else if (functionFlags & PERSISTENT_FLAG_PLAYER_DATA)
+                        playerData = true;
+                }
+            }
+
+            auto& state = statement.persistentState;
+            state.flags = dynamic ? 0 : playerData ? PERSISTENT_FLAG_PLAYER_DATA : PERSISTENT_FLAG_CONSTANT;
+            for (auto& key : state.playerDataKey)
+                key = -1;
+            for (auto& time : state.lastExecuteTime)
+                time = -1;
+            for (auto& result : state.lastResult)
+                result = Operand{};
         }
 
         [[nodiscard]] Statement_s* ConvertOrApplyStatement(float& staticValue,
@@ -452,6 +614,17 @@ namespace
             return ConvertExpression(expression, menu, item);
         }
 
+        // "visible when(x)" and "disabled when(x)" in the stored form: the parentheses after "when" belong to the
+        // property, not to the statement.
+        [[nodiscard]] const ISimpleExpression* StripWhenGroup(const ISimpleExpression* expression) const
+        {
+            if (!m_stored_form)
+                return expression;
+
+            const auto* group = dynamic_cast<const CommonExpressionGroup*>(expression);
+            return group ? group->m_expression.get() : expression;
+        }
+
         [[nodiscard]] Statement_s* ConvertVisibleExpression(windowDef_t& window,
                                                             const ISimpleExpression* expression,
                                                             const CommonMenuDef* commonMenu,
@@ -459,6 +632,13 @@ namespace
         {
             if (!expression)
                 return nullptr;
+
+            // In the stored form "visible when(x)" is a statement, even for a constant, and "visible 1" is the flag alone.
+            if (m_stored_form && dynamic_cast<const CommonExpressionGroup*>(expression))
+            {
+                window.dynamicFlags[0] |= WINDOW_FLAG_VISIBLE;
+                return ConvertExpression(StripWhenGroup(expression), commonMenu, commonItem);
+            }
 
             bool isStatic;
             bool isTruthy;
@@ -566,7 +746,7 @@ namespace
                 outputHandler->eventData.conditionalScript = outputCondition;
 
                 outputCondition->eventExpression = ConvertExpression(condition->m_condition.get(), menu, item);
-                outputCondition->eventHandlerSet = ConvertEventHandlerSet(condition->m_condition_elements.get(), menu, item);
+                outputCondition->eventHandlerSet = ConvertEventHandlerSet(condition->m_condition_elements.get(), menu, item, true);
 
                 elements.emplace_back(outputHandler);
 
@@ -574,7 +754,7 @@ namespace
                 {
                     auto* outputElseHandler = m_memory.Alloc<MenuEventHandler>();
                     outputElseHandler->eventType = EVENT_ELSE;
-                    outputElseHandler->eventData.elseScript = ConvertEventHandlerSet(condition->m_else_elements.get(), menu, item);
+                    outputElseHandler->eventData.elseScript = ConvertEventHandlerSet(condition->m_else_elements.get(), menu, item, true);
 
                     elements.emplace_back(outputElseHandler);
                 }
@@ -615,8 +795,10 @@ namespace
                 ConvertEventHandler(elements, element.get(), menu, item);
         }
 
-        [[nodiscard]] MenuEventHandlerSet*
-            ConvertEventHandlerSet(const CommonEventHandlerSet* eventHandlerSet, const CommonMenuDef* menu, const CommonItemDef* item = nullptr) const
+        [[nodiscard]] MenuEventHandlerSet* ConvertEventHandlerSet(const CommonEventHandlerSet* eventHandlerSet,
+                                                                  const CommonMenuDef* menu,
+                                                                  const CommonItemDef* item = nullptr,
+                                                                  const bool keepEmpty = false) const
         {
             if (!eventHandlerSet)
                 return nullptr;
@@ -624,8 +806,10 @@ namespace
             std::vector<MenuEventHandler*> elements;
             ConvertEventHandlerElements(elements, eventHandlerSet, menu, item);
 
+            // The body of an if or else is kept even when empty, as stock zones store it: without it the if is dropped
+            // when the menu is dumped and its else is left behind.
             if (elements.empty())
-                return nullptr;
+                return keepEmpty || m_stored_form ? m_memory.Alloc<MenuEventHandlerSet>() : nullptr;
 
             auto* outputSet = m_memory.Alloc<MenuEventHandlerSet>();
             auto* outputElements = m_memory.Alloc<MenuEventHandler*>(elements.size());
@@ -638,11 +822,34 @@ namespace
         }
 
         [[nodiscard]] ItemKeyHandler* ConvertKeyHandler(const std::multimap<int, std::unique_ptr<CommonEventHandlerSet>>& keyHandlers,
+                                                        const std::vector<int>& keyOrder,
                                                         const CommonMenuDef* menu,
                                                         const CommonItemDef* item = nullptr) const
         {
             if (keyHandlers.empty())
                 return nullptr;
+
+            // The stored form keeps the handlers in the order of the text, as stored menus list them.
+            if (m_stored_form && keyOrder.size() == keyHandlers.size())
+            {
+                auto* output = m_memory.Alloc<ItemKeyHandler>(keyOrder.size());
+                std::map<int, size_t> usedPerKey;
+                for (auto i = 0uz; i < keyOrder.size(); i++)
+                {
+                    const auto [first, last] = keyHandlers.equal_range(keyOrder[i]);
+                    auto handler = first;
+                    for (auto skip = usedPerKey[keyOrder[i]]++; skip > 0 && handler != last; skip--)
+                        ++handler;
+                    if (handler == last)
+                        throw MenuConversionException("Key handler order does not match the key handlers", menu, item);
+
+                    output[i].key = keyOrder[i];
+                    output[i].action = ConvertEventHandlerSet(handler->second.get(), menu, item);
+                    output[i].next = i + 1 < keyOrder.size() ? &output[i + 1] : nullptr;
+                }
+
+                return output;
+            }
 
             const auto keyHandlerCount = keyHandlers.size();
             auto* output = m_memory.Alloc<ItemKeyHandler>(keyHandlerCount);
@@ -662,9 +869,41 @@ namespace
             return output;
         }
 
+        // Stored statement form: the float expressions in the order of the text, each a statement as written.
+        ItemFloatExpression*
+            ConvertStoredFloatExpressions(const CommonItemDef* commonItem, itemDef_s* item, const CommonMenuDef* parentMenu, int& floatExpressionCount) const
+        {
+            floatExpressionCount = static_cast<int>(commonItem->m_float_expressions_in_order.size());
+            // Stock items always point at their float expression array, also when it is empty.
+            auto* floatExpressions = m_memory.Alloc<ItemFloatExpression>(std::max<size_t>(commonItem->m_float_expressions_in_order.size(), 1u));
+            auto index = 0;
+            for (const auto& [targetName, expression] : commonItem->m_float_expressions_in_order)
+            {
+                const auto* binding =
+                    std::ranges::find_if(floatExpressionTargetBindings,
+                                         [&targetName](const ItemExpressionTargetBinding& candidate)
+                                         {
+                                             return utils::StringEqualsIgnoreCase(targetName, std::format("{} {}", candidate.name, candidate.componentName));
+                                         });
+                if (binding == std::end(floatExpressionTargetBindings))
+                    throw MenuConversionException(std::format("Unknown float expression target \"{}\"", targetName), parentMenu, commonItem);
+
+                floatExpressions[index].target = binding->target;
+                floatExpressions[index].expression = ConvertExpression(expression.get(), parentMenu, commonItem);
+                if (binding->target >= ITEM_FLOATEXP_TGT_FORECOLOR_R && binding->target <= ITEM_FLOATEXP_TGT_FORECOLOR_A)
+                    item->window.dynamicFlags[0] |= WINDOW_FLAG_NON_DEFAULT_FORECOLOR;
+                index++;
+            }
+
+            return floatExpressions;
+        }
+
         ItemFloatExpression*
             ConvertFloatExpressions(const CommonItemDef* commonItem, itemDef_s* item, const CommonMenuDef* parentMenu, int& floatExpressionCount) const
         {
+            if (m_stored_form)
+                return ConvertStoredFloatExpressions(commonItem, item, parentMenu, floatExpressionCount);
+
             struct FloatExpressionLocation
             {
                 ISimpleExpression* m_expression;
@@ -896,9 +1135,13 @@ namespace
         {
             std::ostringstream ss;
 
+            // The stored form has each element as stored, quoted or not.
             for (const auto& element : stringElements)
             {
-                ss << "\"" << element << "\" ";
+                if (m_stored_form)
+                    ss << element << " ";
+                else
+                    ss << "\"" << element << "\" ";
             }
 
             return m_memory.Dup(ss.str().c_str());
@@ -972,6 +1215,7 @@ namespace
                 col.xpos = commonCol.m_x_pos;
                 col.ypos = commonCol.m_y_pos;
                 col.width = commonCol.m_width;
+                col.height = commonCol.m_height;
                 col.maxChars = commonCol.m_max_chars;
                 col.alignment = commonCol.m_alignment;
             }
@@ -992,6 +1236,8 @@ namespace
             editField->maxChars = commonEditField->m_max_chars;
             editField->maxCharsGotoNext = commonEditField->m_max_chars_goto_next ? 1 : 0;
             editField->maxPaintChars = commonEditField->m_max_paint_chars;
+            editField->range = static_cast<float>(commonEditField->m_range);
+            editField->paintOffset = commonEditField->m_paint_offset;
 
             return editField;
         }
@@ -1052,12 +1298,13 @@ namespace
             ApplyFlag(item->window.staticFlags, commonItem.m_decoration, WINDOW_FLAG_DECORATION);
             ApplyFlag(item->window.staticFlags, commonItem.m_auto_wrapped, WINDOW_FLAG_AUTO_WRAPPED);
             ApplyFlag(item->window.staticFlags, commonItem.m_horizontal_scroll, WINDOW_FLAG_HORIZONTAL_SCROLL);
+            item->window.staticFlags |= commonItem.m_static_flags;
             item->type = commonItem.m_type;
-            item->dataType = commonItem.m_type;
+            item->dataType = commonItem.m_data_type.value_or(commonItem.m_type);
             item->window.border = commonItem.m_border;
             item->window.borderSize = static_cast<float>(commonItem.m_border_size);
             item->visibleExp = ConvertVisibleExpression(item->window, commonItem.m_visible_expression.get(), &commonParentMenu, &commonItem);
-            item->disabledExp = ConvertExpression(commonItem.m_disabled_expression.get(), &commonParentMenu, &commonItem);
+            item->disabledExp = ConvertExpression(StripWhenGroup(commonItem.m_disabled_expression.get()), &commonParentMenu, &commonItem);
             item->window.ownerDraw = commonItem.m_owner_draw;
             item->window.ownerDrawFlags = commonItem.m_owner_draw_flags;
             item->alignment = commonItem.m_align;
@@ -1070,7 +1317,11 @@ namespace
             ConvertColor(item->window.backColor, commonItem.m_back_color);
 
             ConvertColor(item->window.foreColor, commonItem.m_fore_color);
-            ApplyFlag(item->window.dynamicFlags[0], !commonItem.m_fore_color.Equals(CommonColor(1.0, 1.0, 1.0, 1.0)), WINDOW_FLAG_NON_DEFAULT_FORECOLOR);
+            // Stock items carry the flag when the item sets its forecolor, whatever the value
+            if (m_stored_form)
+                ApplyFlag(item->window.dynamicFlags[0], commonItem.m_fore_color_set, WINDOW_FLAG_NON_DEFAULT_FORECOLOR);
+            else
+                ApplyFlag(item->window.dynamicFlags[0], !commonItem.m_fore_color.Equals(CommonColor(1.0, 1.0, 1.0, 1.0)), WINDOW_FLAG_NON_DEFAULT_FORECOLOR);
 
             ConvertColor(item->window.borderColor, commonItem.m_border_color);
             ConvertColor(item->window.outlineColor, commonItem.m_outline_color);
@@ -1090,14 +1341,16 @@ namespace
             item->dvar = ConvertString(commonItem.m_dvar);
             item->dvarTest = ConvertString(commonItem.m_dvar_test);
             item->enableDvar = ConvertEnableDvar(commonItem, item->dvarFlags);
-            item->onKey = ConvertKeyHandler(commonItem.m_key_handlers, &commonParentMenu, &commonItem);
+            item->onKey = ConvertKeyHandler(commonItem.m_key_handlers, commonItem.m_key_handler_order, &commonParentMenu, &commonItem);
             item->textExp = ConvertOrApplyStatement(item->text, commonItem.m_text_expression.get(), &commonParentMenu, &commonItem);
             item->textAlignYExp = ConvertOrApplyStatement(item->textaligny, commonItem.m_text_align_y_expression.get(), &commonParentMenu, &commonItem);
             item->materialExp = ConvertOrApplyStatement(item->window.background, commonItem.m_material_expression.get(), &commonParentMenu, &commonItem);
-            item->disabledExp = ConvertExpression(commonItem.m_disabled_expression.get(), &commonParentMenu, &commonItem);
+            item->disabledExp = ConvertExpression(StripWhenGroup(commonItem.m_disabled_expression.get()), &commonParentMenu, &commonItem);
             item->floatExpressions = ConvertFloatExpressions(&commonItem, item, &commonParentMenu, item->floatExpressionCount);
             item->gameMsgWindowIndex = commonItem.m_game_message_window_index;
             item->gameMsgWindowMode = commonItem.m_game_message_window_mode;
+            // A decode effect is active from the start, as stock items with one have it.
+            item->decayActive = commonItem.m_decode_effect;
             item->fxLetterTime = commonItem.m_fx_letter_time;
             item->fxDecayStartTime = commonItem.m_fx_decay_start_time;
             item->fxDecayDuration = commonItem.m_fx_decay_duration;
@@ -1134,6 +1387,26 @@ namespace
 
             // Do this last so any optimizations are considered
             item->window.rect = ConvertRectDefRelativeTo(item->window.rectClient, parentMenu.window.rect);
+            // The game places an item inside the border of its menu (Menu_UpdatePosition): a menu border moves the
+            // screen rect by its size in both directions. An item's own border does not move it (none of the 25 stock
+            // items with a border of their own is moved).
+            if (m_stored_form && parentMenu.window.border)
+            {
+                item->window.rect.x += parentMenu.window.borderSize;
+                item->window.rect.y += parentMenu.window.borderSize;
+            }
+            // Stock items without an alignment of their own take the menu's for their screen rect (each direction).
+            if (m_stored_form)
+            {
+                if (item->window.rect.horzAlign == 0)
+                    item->window.rect.horzAlign = parentMenu.window.rect.horzAlign;
+                if (item->window.rect.vertAlign == 0)
+                    item->window.rect.vertAlign = parentMenu.window.rect.vertAlign;
+            }
+
+            // The stored form gives back the word an item type without type data holds.
+            if (!ItemTypeHasTypeData(item->type) && commonItem.m_stored_type_data != 0u)
+                item->typeData.data = reinterpret_cast<void*>(static_cast<std::uintptr_t>(commonItem.m_stored_type_data));
 
             item->parent = &parentMenu;
 
@@ -1158,14 +1431,20 @@ namespace
         }
 
     public:
-        MenuConverter(const bool disableOptimizations, ISearchPath& searchPath, MemoryManager& memory, AssetCreationContext& context)
-            : AbstractMenuConverter(disableOptimizations, searchPath, memory, context),
+        MenuConverter(const bool disableOptimizations,
+                      ISearchPath& searchPath,
+                      MemoryManager& memory,
+                      AssetCreationContext& context,
+                      const IMenuDependencyLoader& dependencyLoader)
+            : AbstractMenuConverter(disableOptimizations || dependencyLoader.StoredStatementForm(), searchPath, memory, context),
               m_conversion_zone_state(context.GetZoneAssetCreationState<MenuConversionZoneState>()),
-              m_parsing_zone_state(context.GetZoneAssetCreationState<MenuAssetZoneState>())
+              m_parsing_zone_state(context.GetZoneAssetCreationState<MenuAssetZoneState>()),
+              m_dependency_loader(dependencyLoader),
+              m_stored_form(dependencyLoader.StoredStatementForm())
         {
         }
 
-        bool ConvertMenu(const CommonMenuDef& commonMenu, menuDef_t& menu, AssetRegistration<AssetMenu>& registration) override
+        bool ConvertMenu(const CommonMenuDef& commonMenu, menuDef_t& menu, GenericAssetRegistration& registration) override
         {
             try
             {
@@ -1177,7 +1456,12 @@ namespace
                 ApplyFlag(menu.window.staticFlags, commonMenu.m_screen_space, WINDOW_FLAG_SCREEN_SPACE);
                 ApplyFlag(menu.window.staticFlags, commonMenu.m_decoration, WINDOW_FLAG_DECORATION);
                 menu.window.rect = ConvertRectDef(commonMenu.m_rect);
-                menu.window.rectClient = menu.window.rect;
+                // Stock menus leave rectClient empty and start without a cursor item (Menus_Open then focuses the
+                // first item that takes focus).
+                if (m_stored_form)
+                    menuData->cursorItem[0] = -1;
+                else
+                    menu.window.rectClient = menu.window.rect;
                 menu.window.style = commonMenu.m_style;
                 menu.window.border = commonMenu.m_border;
                 menu.window.borderSize = static_cast<float>(commonMenu.m_border_size);
@@ -1202,6 +1486,7 @@ namespace
                 ApplyFlag(menu.window.staticFlags, commonMenu.m_hidden_during_ui, WINDOW_FLAG_HIDDEN_DURING_UI);
                 menuData->allowedBinding = ConvertString(commonMenu.m_allowed_binding);
                 ApplyFlag(menu.window.staticFlags, commonMenu.m_text_only_focus, WINDOW_FLAG_TEXT_ONLY_FOCUS);
+                menu.window.staticFlags |= commonMenu.m_static_flags;
                 menuData->visibleExp = ConvertVisibleExpression(menu.window, commonMenu.m_visible_expression.get(), &commonMenu);
                 menuData->rectXExp = ConvertOrApplyStatement(menu.window.rect.x, commonMenu.m_rect_x_exp.get(), &commonMenu);
                 menuData->rectYExp = ConvertOrApplyStatement(menu.window.rect.y, commonMenu.m_rect_y_exp.get(), &commonMenu);
@@ -1209,14 +1494,33 @@ namespace
                 menuData->rectHExp = ConvertOrApplyStatement(menu.window.rect.h, commonMenu.m_rect_h_exp.get(), &commonMenu);
                 menuData->openSoundExp = ConvertExpression(commonMenu.m_open_sound_exp.get(), &commonMenu);
                 menuData->closeSoundExp = ConvertExpression(commonMenu.m_close_sound_exp.get(), &commonMenu);
+                menuData->soundLoopExp = ConvertExpression(commonMenu.m_sound_loop_exp.get(), &commonMenu);
                 menuData->onOpen = ConvertEventHandlerSet(commonMenu.m_on_open.get(), &commonMenu);
                 menuData->onClose = ConvertEventHandlerSet(commonMenu.m_on_close.get(), &commonMenu);
                 menuData->onCloseRequest = ConvertEventHandlerSet(commonMenu.m_on_request_close.get(), &commonMenu);
                 menuData->onESC = ConvertEventHandlerSet(commonMenu.m_on_esc.get(), &commonMenu);
                 menuData->onFocusDueToClose = ConvertEventHandlerSet(commonMenu.m_on_focus_due_to_close.get(), &commonMenu);
-                menuData->onKey = ConvertKeyHandler(commonMenu.m_key_handlers, &commonMenu);
+                menuData->onKey = ConvertKeyHandler(commonMenu.m_key_handlers, commonMenu.m_key_handler_order, &commonMenu);
                 menu.items = ConvertMenuItems(commonMenu, menu, menu.itemCount);
                 menuData->expressionData = m_conversion_zone_state.m_supporting_data;
+                menuData->priority = static_cast<unsigned char>(commonMenu.m_priority);
+            }
+            catch (const MenuConversionException& e)
+            {
+                PrintConversionExceptionDetails(e);
+                return false;
+            }
+
+            return true;
+        }
+
+        bool ConvertFunction(const std::string& functionName) override
+        {
+            try
+            {
+                std::string lowerCaseFunctionName(functionName);
+                utils::MakeStringLowerCase(lowerCaseFunctionName);
+                FindOrConvertFunction(lowerCaseFunctionName, functionName, nullptr, nullptr);
             }
             catch (const MenuConversionException& e)
             {
@@ -1229,11 +1533,44 @@ namespace
 
         MenuConversionZoneState& m_conversion_zone_state;
         MenuAssetZoneState& m_parsing_zone_state;
+        const IMenuDependencyLoader& m_dependency_loader;
+        const bool m_stored_form;
+    };
+
+    class DefaultMenuDependencyLoader final : public IMenuDependencyLoader
+    {
+    public:
+        [[nodiscard]] Material* LoadMaterial(const std::string& materialName, AssetCreationContext& context) const override
+        {
+            auto* materialDependency = context.LoadDependency<AssetMaterial>(materialName);
+            return materialDependency ? materialDependency->Asset() : nullptr;
+        }
+
+        [[nodiscard]] snd_alias_list_t* LoadSound(const std::string& soundName, AssetCreationContext& context) const override
+        {
+            auto* soundDependency = context.LoadDependency<AssetSound>(soundName);
+            return soundDependency ? soundDependency->Asset() : nullptr;
+        }
     };
 } // namespace
+
+const IMenuDependencyLoader& IMenuDependencyLoader::Default()
+{
+    static const DefaultMenuDependencyLoader instance;
+    return instance;
+}
 
 std::unique_ptr<IMenuConverter>
     IMenuConverter::Create(const bool disableOptimizations, ISearchPath& searchPath, MemoryManager& memory, AssetCreationContext& context)
 {
-    return std::make_unique<MenuConverter>(disableOptimizations, searchPath, memory, context);
+    return Create(disableOptimizations, searchPath, memory, context, IMenuDependencyLoader::Default());
+}
+
+std::unique_ptr<IMenuConverter> IMenuConverter::Create(const bool disableOptimizations,
+                                                       ISearchPath& searchPath,
+                                                       MemoryManager& memory,
+                                                       AssetCreationContext& context,
+                                                       const IMenuDependencyLoader& dependencyLoader)
+{
+    return std::make_unique<MenuConverter>(disableOptimizations, searchPath, memory, context, dependencyLoader);
 }

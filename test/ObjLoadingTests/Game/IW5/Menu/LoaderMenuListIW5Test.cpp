@@ -161,13 +161,14 @@ TEST_CASE("MenuParsingIW5IT: Keeps the menus of a menu list loaded by an earlier
 }
 )testmenu");
 
+    // A menu list holds its menus in the order of its file, as common_mp's killstreak.menu does.
     helper.AddFile("ui_mp/scriptmenus/killstreak.menu", R"testmenu(
 {
-    loadMenu { "ui_mp/killstreak_hint.menu" }
     menuDef
     {
         name "killstreak"
     }
+    loadMenu { "ui_mp/killstreak_hint.menu" }
 }
 )testmenu");
 
@@ -189,4 +190,31 @@ TEST_CASE("MenuParsingIW5IT: Keeps the menus of a menu list loaded by an earlier
     REQUIRE(menuList->menuCount == 2);
     REQUIRE(menuList->menus[0] == helper.GetMenu("killstreak"));
     REQUIRE(menuList->menus[1] == helper.GetMenu("killstreak_hint"));
+}
+
+TEST_CASE("MenuParsingIW5IT: Equal expressions keep their own statements", "[parsing][converting][menu][it]")
+{
+    Zone zone("MockZone", 0, GameId::IW5, GamePlatform::PC);
+    MockSearchPath searchPath;
+    searchPath.AddFileData("test.txt", R"MENU({
+    menuDef
+    {
+        name "test"
+        itemDef { name "a" visible when(dvarbool("wideScreen")) }
+        itemDef { name "b" visible when(dvarbool("wideScreen")) }
+    }
+})MENU");
+    const auto creator = ::menu::CreateMenuListLoaderIW5(zone.Memory(), searchPath);
+    AssetCreatorCollection creators(zone);
+    IgnoredAssetLookup ignored;
+    AssetCreationContext context(zone, &creators, &ignored);
+    REQUIRE(creator->CreateAsset("test.txt", context).HasBeenSuccessful());
+
+    const auto* menuInfo = zone.m_pools.GetAsset(ASSET_TYPE_MENU, "test");
+    REQUIRE(menuInfo);
+    const auto* menu = static_cast<const menuDef_t*>(menuInfo->m_ptr);
+    REQUIRE(menu->itemCount == 2);
+    REQUIRE(menu->items[0]->visibleExp);
+    REQUIRE(menu->items[1]->visibleExp);
+    CHECK(menu->items[0]->visibleExp != menu->items[1]->visibleExp);
 }

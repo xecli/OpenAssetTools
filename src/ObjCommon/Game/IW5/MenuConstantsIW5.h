@@ -381,4 +381,31 @@ namespace IW5
         {ITEM_FLOATEXP_TGT_BACKCOLOR_RGB, "backcolor", "rgb"},
         {ITEM_FLOATEXP_TGT_BACKCOLOR_A,   "backcolor", "a"  },
     };
+
+    // Whether an item type has type data (itemDef_s::typeData); any other type leaves the word unused.
+    inline bool ItemTypeHasTypeData(const int type)
+    {
+        switch (type)
+        {
+        case ITEM_TYPE_LISTBOX:
+        case ITEM_TYPE_TEXT:
+        case ITEM_TYPE_EDITFIELD:
+        case ITEM_TYPE_NUMERICFIELD:
+        case ITEM_TYPE_SLIDER:
+        case ITEM_TYPE_YESNO:
+        case ITEM_TYPE_BIND:
+        case ITEM_TYPE_VALIDFILEFIELD:
+        case ITEM_TYPE_DECIMALFIELD:
+        case ITEM_TYPE_UPREDITFIELD:
+        case ITEM_TYPE_EMAILFIELD:
+        case ITEM_TYPE_PASSWORDFIELD:
+        case ITEM_TYPE_MULTI:
+        case ITEM_TYPE_DVARENUM:
+        case ITEM_TYPE_NEWS_TICKER:
+        case ITEM_TYPE_TEXT_SCROLL:
+            return true;
+        default:
+            return false;
+        }
+    }
 } // namespace IW5
