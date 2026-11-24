@@ -83,6 +83,14 @@ public:
     {
     }
 
+    /**
+     * Whether the offset was redirected through a recorded pointer lookup instead of pointing at block data.
+     */
+    [[nodiscard]] bool HasLookup() const
+    {
+        return m_valid;
+    }
+
     [[nodiscard]] T* Expect() const
     {
         if (!m_valid)

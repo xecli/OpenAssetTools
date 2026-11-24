@@ -7,7 +7,10 @@
 #include <algorithm>
 #include <cassert>
 #include <cstring>
+#include <map>
+#include <optional>
 #include <stack>
+#include <stdexcept>
 #include <type_traits>
 #include <unordered_map>
 #include <vector>
@@ -38,12 +41,17 @@ namespace
     class InMemoryZoneOutputStream final : public ZoneOutputStream
     {
     public:
-        InMemoryZoneOutputStream(
-            const unsigned pointerBitCount, const unsigned blockBitCount, std::vector<XBlock*>& blocks, const block_t insertBlock, InMemoryZoneData& zoneData)
+        InMemoryZoneOutputStream(const unsigned pointerBitCount,
+                                 const unsigned blockBitCount,
+                                 std::vector<XBlock*>& blocks,
+                                 const block_t insertBlock,
+                                 InMemoryZoneData& zoneData,
+                                 const bool bigEndianPointers)
             : m_zone_data(zoneData),
               m_blocks(blocks),
               m_block_bit_count(blockBitCount),
               m_pointer_byte_count(pointerBitCount / 8u),
+              m_big_endian_pointers(bigEndianPointers),
 
               // -1
               m_zone_ptr_following(std::numeric_limits<std::uintptr_t>::max() >> ((sizeof(std::uintptr_t) * 8u) - pointerBitCount)),
@@ -142,6 +150,7 @@ namespace
             case XBlockType::BLOCK_TYPE_NORMAL:
                 result = m_zone_data.GetBufferOfSize(size);
                 memcpy(result, src, size);
+                RecordWrite(result, size);
                 break;
 
             case XBlockType::BLOCK_TYPE_RUNTIME:
@@ -194,12 +203,14 @@ namespace
                 case XBlockType::BLOCK_TYPE_TEMP:
                 case XBlockType::BLOCK_TYPE_NORMAL:
                     result = m_zone_data.GetBufferOfSize(size);
+                    RecordWrite(result, size);
                     break;
 
                 case XBlockType::BLOCK_TYPE_RUNTIME:
                 case XBlockType::BLOCK_TYPE_DELAY:
-                    assert(false);
-                    break;
+                    // These blocks hold no file data, so there is no buffer to fill.
+                    // Callers must use IncBlockPos (or Write, which only advances).
+                    throw std::runtime_error("WriteWithFill called on a RUNTIME/DELAY block; use IncBlockPos");
                 }
 
                 IncBlockPos(size);
@@ -217,15 +228,13 @@ namespace
             auto* ptr = static_cast<char*>(outputOffset.Offset());
             assert(ptr != nullptr);
 
-            if (m_block_stack.top()->m_type == XBlockType::BLOCK_TYPE_TEMP)
+            if (m_block_stack.top()->m_type == XBlockType::BLOCK_TYPE_TEMP && !(m_alias_pointer_fields && FieldZonePointer(ptr)))
             {
-                for (auto i = 0u; i < m_pointer_byte_count; i++)
-                    ptr[i] = reinterpret_cast<const char*>(&m_zone_ptr_insert)[i];
+                WritePointerBytes(ptr, m_zone_ptr_insert);
             }
             else
             {
-                for (auto i = 0u; i < m_pointer_byte_count; i++)
-                    ptr[i] = reinterpret_cast<const char*>(&m_zone_ptr_following)[i];
+                WritePointerBytes(ptr, m_zone_ptr_following);
             }
         }
 
@@ -235,6 +244,9 @@ namespace
 
             if (ptr == nullptr)
                 return false;
+
+            m_last_reusable_ptr = ptr;
+            m_last_reusable_field = outputOffset.Offset();
 
             const auto foundEntriesForType = m_reusable_entries.find(type);
             if (foundEntriesForType == m_reusable_entries.end())
@@ -250,10 +262,8 @@ namespace
 
                     const auto entryIndex = (reinterpret_cast<uintptr_t>(ptr) - reinterpret_cast<uintptr_t>(entry.m_start_ptr)) / entry.m_entry_size;
                     const auto finalZonePointer = entry.m_start_zone_ptr + entryIndex * entry.m_block_size;
-                    auto* writtenPtrOffset = outputOffset.Offset();
 
-                    for (auto i = 0u; i < m_pointer_byte_count; i++)
-                        static_cast<char*>(writtenPtrOffset)[i] = reinterpret_cast<const char*>(&finalZonePointer)[i];
+                    WritePointerBytes(outputOffset.Offset(), finalZonePointer);
 
                     return false;
                 }
@@ -262,12 +272,34 @@ namespace
             return true;
         }
 
+        [[nodiscard]] bool ReusableIsWritten(const void* ptr, const std::type_index type) const override
+        {
+            const auto foundEntriesForType = m_reusable_entries.find(type);
+            if (ptr == nullptr || foundEntriesForType == m_reusable_entries.end())
+                return false;
+
+            for (const auto& entry : foundEntriesForType->second)
+            {
+                if (ptr >= entry.m_start_ptr && ptr < entry.m_end_ptr)
+                    return true;
+            }
+
+            return false;
+        }
+
         void ReusableAddOffset(void* ptr, const size_t size, const size_t count, const size_t blockSize, std::type_index type) override
         {
             assert(!m_block_stack.empty());
 
             const auto inTemp = m_block_stack.top()->m_type == XBlockType::BLOCK_TYPE_TEMP;
-            auto zoneOffset = inTemp ? InsertPointer() : GetCurrentZonePointer();
+            uintptr_t zoneOffset;
+            std::optional<uintptr_t> fieldPointer;
+            if (inTemp && m_alias_pointer_fields && ptr == m_last_reusable_ptr)
+                fieldPointer = FieldZonePointer(m_last_reusable_field);
+            if (fieldPointer)
+                zoneOffset = *fieldPointer;
+            else
+                zoneOffset = inTemp ? InsertPointer() : GetCurrentZonePointer();
             const auto foundEntriesForType = m_reusable_entries.find(type);
             if (foundEntriesForType == m_reusable_entries.end())
             {
@@ -281,7 +313,67 @@ namespace
             }
         }
 
+        void AliasPointerFields() override
+        {
+            m_alias_pointer_fields = true;
+        }
+
     private:
+        // Where each piece of written data went: its block, and its offset there (normal blocks only).
+        class WriteRecord
+        {
+        public:
+            size_t m_size;
+            block_t m_block;
+            size_t m_offset;
+            bool m_temp;
+        };
+
+        void RecordWrite(void* buffer, const size_t size)
+        {
+            if (!m_alias_pointer_fields || size == 0u)
+                return;
+
+            const auto* block = m_block_stack.top();
+            const auto temp = block->m_type == XBlockType::BLOCK_TYPE_TEMP;
+            m_writes.emplace(static_cast<const char*>(buffer), WriteRecord{size, block->m_index, temp ? 0u : block->m_buffer_size, temp});
+        }
+
+        // The zone pointer of a pointer field written to a normal block; none for a field in temp memory.
+        [[nodiscard]] std::optional<uintptr_t> FieldZonePointer(const void* field) const
+        {
+            const auto* address = static_cast<const char*>(field);
+            auto found = m_writes.upper_bound(address);
+            if (found == m_writes.begin())
+                return std::nullopt;
+            --found;
+            if (address >= found->first + found->second.m_size || found->second.m_temp)
+                return std::nullopt;
+
+            uintptr_t ptr = 0;
+            ptr |= static_cast<uintptr_t>(found->second.m_block) << (m_pointer_byte_count * 8 - m_block_bit_count);
+            ptr |= (found->second.m_offset + static_cast<size_t>(address - found->first))
+                   & (UINTPTR_MAX >> (m_block_bit_count + (sizeof(uintptr_t) - m_pointer_byte_count) * 8));
+            return ptr + 1u;
+        }
+
+        void WritePointerBytes(void* dest, const uintptr_t& value) const
+        {
+            const auto* src = reinterpret_cast<const char*>(&value);
+            auto* dst = static_cast<char*>(dest);
+
+            if (m_big_endian_pointers)
+            {
+                for (auto i = 0u; i < m_pointer_byte_count; i++)
+                    dst[i] = src[m_pointer_byte_count - 1 - i];
+            }
+            else
+            {
+                for (auto i = 0u; i < m_pointer_byte_count; i++)
+                    dst[i] = src[i];
+            }
+        }
+
         uintptr_t GetCurrentZonePointer()
         {
             assert(!m_block_stack.empty());
@@ -316,12 +408,18 @@ namespace
 
         unsigned m_block_bit_count;
         unsigned m_pointer_byte_count;
+        bool m_big_endian_pointers;
         XBlock* m_insert_block;
 
         uintptr_t m_zone_ptr_following;
         uintptr_t m_zone_ptr_insert;
 
         std::unordered_map<std::type_index, std::vector<ReusableEntry>> m_reusable_entries;
+
+        bool m_alias_pointer_fields = false;
+        std::map<const char*, WriteRecord> m_writes;
+        const void* m_last_reusable_ptr = nullptr;
+        const void* m_last_reusable_field = nullptr;
     };
 } // namespace
 
@@ -350,10 +448,10 @@ void* ZoneOutputOffset::Offset() const
     return m_offset;
 }
 
-std::unique_ptr<ZoneOutputStream>
-    ZoneOutputStream::Create(unsigned pointerBitCount, unsigned blockBitCount, std::vector<XBlock*>& blocks, block_t insertBlock, InMemoryZoneData& zoneData)
+std::unique_ptr<ZoneOutputStream> ZoneOutputStream::Create(
+    unsigned pointerBitCount, unsigned blockBitCount, std::vector<XBlock*>& blocks, block_t insertBlock, InMemoryZoneData& zoneData, bool bigEndianPointers)
 {
-    return std::make_unique<InMemoryZoneOutputStream>(pointerBitCount, blockBitCount, blocks, insertBlock, zoneData);
+    return std::make_unique<InMemoryZoneOutputStream>(pointerBitCount, blockBitCount, blocks, insertBlock, zoneData, bigEndianPointers);
 }
 
 ZoneStreamFillWriteAccessor::ZoneStreamFillWriteAccessor(void* blockBuffer, const size_t bufferSize)

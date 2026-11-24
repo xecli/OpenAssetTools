@@ -4,6 +4,7 @@
 #include "Loading/Exception/InvalidOffsetBlockException.h"
 #include "Loading/Exception/InvalidOffsetBlockOffsetException.h"
 #include "Loading/Exception/OutOfBlockBoundsException.h"
+#include "Loading/Exception/UnexpectedEndOfFileException.h"
 #include "Utils/Alignment.h"
 #include "Utils/Logging/Log.h"
 
@@ -155,7 +156,7 @@ namespace
 
         void LoadDataRaw(void* dst, const size_t size) override
         {
-            m_stream.Load(dst, size);
+            ReadExact(dst, size);
         }
 
         void LoadDataInBlock(void* dst, const size_t size) override
@@ -168,7 +169,8 @@ namespace
                 if (block->m_buffer.get() > dst || block->m_buffer.get() + block->m_buffer_size < dst)
                     throw OutOfBlockBoundsException(block);
 
-                if (static_cast<uint8_t*>(dst) + size > block->m_buffer.get() + block->m_buffer_size)
+                const auto offset = static_cast<size_t>(static_cast<uint8_t*>(dst) - block->m_buffer.get());
+                if (size > block->m_buffer_size - offset)
                     throw BlockOverflowException(block);
 
                 // Theoretically ptr should always be at the current block offset.
@@ -178,7 +180,7 @@ namespace
             }
             else
             {
-                m_stream.Load(dst, size);
+                ReadExact(dst, size);
             }
         }
 
@@ -204,7 +206,7 @@ namespace
                 if (offset >= block->m_buffer_size)
                     throw BlockOverflowException(block);
 
-                m_stream.Load(&byte, 1);
+                ReadExact(&byte, 1u);
                 block->m_buffer[offset++] = byte;
             } while (byte != 0);
 
@@ -218,7 +220,9 @@ namespace
             // If no block has been pushed, load raw
             if (!m_block_stack.empty())
             {
-                const auto* block = m_block_stack.top();
+                auto* block = m_block_stack.top();
+                if (m_block_offsets[block->m_index] > block->m_buffer_size || size > block->m_buffer_size - m_block_offsets[block->m_index])
+                    throw BlockOverflowException(block);
                 auto* blockBufferForFill = &block->m_buffer[m_block_offsets[block->m_index]];
 
                 LoadDataFromBlock(*block, blockBufferForFill, size);
@@ -227,27 +231,32 @@ namespace
             }
 
             m_fill_buffer.resize(size);
-            m_stream.Load(m_fill_buffer.data(), size);
+            ReadExact(m_fill_buffer.data(), size);
             return ZoneStreamFillReadAccessor(m_fill_buffer.data(), size, m_pointer_byte_count, 0);
         }
 
         ZoneStreamFillReadAccessor AppendToFill(const size_t appendSize) override
         {
             const auto appendOffset = m_last_fill_size;
-            m_last_fill_size += appendSize;
 
             // If no block has been pushed, load raw
             if (!m_block_stack.empty())
             {
-                const auto* block = m_block_stack.top();
-                auto* blockBufferForFill = &block->m_buffer[m_block_offsets[block->m_index]] - appendOffset;
-                LoadDataFromBlock(*block, &block->m_buffer[m_block_offsets[block->m_index]], appendSize);
+                auto* block = m_block_stack.top();
+                const auto blockOffset = m_block_offsets[block->m_index];
+                if (blockOffset > block->m_buffer_size || appendSize > block->m_buffer_size - blockOffset || appendOffset > blockOffset)
+                    throw BlockOverflowException(block);
+
+                m_last_fill_size += appendSize;
+                auto* blockBufferForFill = &block->m_buffer[blockOffset] - appendOffset;
+                LoadDataFromBlock(*block, &block->m_buffer[blockOffset], appendSize);
 
                 return ZoneStreamFillReadAccessor(blockBufferForFill, m_last_fill_size, m_pointer_byte_count, 0);
             }
 
+            m_last_fill_size += appendSize;
             m_fill_buffer.resize(appendOffset + appendSize);
-            m_stream.Load(m_fill_buffer.data() + appendOffset, appendSize);
+            ReadExact(m_fill_buffer.data() + appendOffset, appendSize);
             return ZoneStreamFillReadAccessor(m_fill_buffer.data(), m_last_fill_size, m_pointer_byte_count, 0);
         }
 
@@ -430,13 +439,27 @@ namespace
 #endif
 
     private:
+        // Processors may hand out partial reads; a zone read must either complete or fail.
+        void ReadExact(void* dst, const size_t size)
+        {
+            auto* bytes = static_cast<std::uint8_t*>(dst);
+            size_t read = 0u;
+            while (read < size)
+            {
+                const auto count = m_stream.Load(bytes + read, size - read);
+                if (count == 0u)
+                    throw UnexpectedEndOfFileException();
+                read += count;
+            }
+        }
+
         void LoadDataFromBlock(const XBlock& block, void* dst, const size_t size)
         {
             switch (block.m_type)
             {
             case XBlockType::BLOCK_TYPE_TEMP:
             case XBlockType::BLOCK_TYPE_NORMAL:
-                m_stream.Load(dst, size);
+                ReadExact(dst, size);
                 break;
 
             case XBlockType::BLOCK_TYPE_RUNTIME:

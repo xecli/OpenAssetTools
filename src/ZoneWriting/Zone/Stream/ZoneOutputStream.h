@@ -107,10 +107,24 @@ public:
     virtual bool ReusableShouldWrite(void* pPtr, ZoneOutputOffset outputOffset, size_t size, std::type_index type) = 0;
     virtual void ReusableAddOffset(void* ptr, size_t size, size_t count, size_t blockSize, std::type_index type) = 0;
     virtual void MarkFollowing(ZoneOutputOffset offset) = 0;
+    [[nodiscard]] virtual bool ReusableIsWritten(const void* ptr, std::type_index type) const = 0;
+
+    /**
+     * rief Marks data that follows a pointer written to a normal block as following (-1) even when the data is
+     * written to the temp block, and aliases it at the pointer's own address: the game reads an alias as the address
+     * of a pointer, which holds the data's final address once loaded. Only a pointer in temp memory gets an insert
+     * pointer (-2). Applies to everything written after the call.
+     */
+    virtual void AliasPointerFields() = 0;
 
     template<typename T> bool ReusableShouldWrite(T* pPtr, const ZoneOutputOffset outputOffset)
     {
         return ReusableShouldWrite(const_cast<void*>(reinterpret_cast<const void*>(pPtr)), outputOffset, sizeof(T), std::type_index(typeid(T)));
+    }
+
+    template<typename T> [[nodiscard]] bool ReusableIsWritten(const T* ptr) const
+    {
+        return ReusableIsWritten(static_cast<const void*>(ptr), std::type_index(typeid(T)));
     }
 
     template<typename T> void ReusableAddOffset(T* ptr)
@@ -143,6 +157,10 @@ public:
         return WriteDataInBlock(dst, size);
     }
 
-    static std::unique_ptr<ZoneOutputStream>
-        Create(unsigned pointerBitCount, unsigned blockBitCount, std::vector<XBlock*>& blocks, block_t insertBlock, InMemoryZoneData& zoneData);
+    static std::unique_ptr<ZoneOutputStream> Create(unsigned pointerBitCount,
+                                                    unsigned blockBitCount,
+                                                    std::vector<XBlock*>& blocks,
+                                                    block_t insertBlock,
+                                                    InMemoryZoneData& zoneData,
+                                                    bool bigEndianPointers = false);
 };
