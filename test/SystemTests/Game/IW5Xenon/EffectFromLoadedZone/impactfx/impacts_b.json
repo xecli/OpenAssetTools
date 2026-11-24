@@ -1,0 +1,11 @@
+{
+    "_type": "impactfx",
+    "_version": 1,
+    "table": {
+        "bullet_small": {
+            "nonflesh": {
+                "default": "fx_a"
+            }
+        }
+    }
+}
