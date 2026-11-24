@@ -14,6 +14,7 @@ It currently offers support for the PC versions of:
 - [IW3 (COD4: Modern Warfare - 2007)](https://en.wikipedia.org/wiki/Call_of_Duty_4:_Modern_Warfare)
 - [IW4 (Modern Warfare 2 - 2009)](https://en.wikipedia.org/wiki/Call_of_Duty:_Modern_Warfare_2)
 - [IW5 (Modern Warfare 3 - 2011)](https://en.wikipedia.org/wiki/Call_of_Duty:_Modern_Warfare_3)
+  - IW5 Xenon: the Xbox 360 build (TU24) of Modern Warfare 3 (`IW5XENON`); see [docs/IW5Xenon.md](docs/IW5Xenon.md)
 - [QOS (007: Quantum of Solace - 2008)](https://en.wikipedia.org/wiki/007:_Quantum_of_Solace)
 - [T4 (World at War - 2008)](https://en.wikipedia.org/wiki/Call_of_Duty:_World_at_War)
 - [T5 (Black Ops - 2010)](https://en.wikipedia.org/wiki/Call_of_Duty:_Black_Ops)
@@ -34,6 +35,8 @@ The formats of the dumped assets are either as close as possible to the original
 The **Linker** tool allows building custom fastfiles (.ff) for the supported games.
 It can also load existing zones and reuse their assets from in-memory.
 Only [a subset of asset types](docs/SupportedAssetTypes.md) can be read from disk depending on the game.
+
+The **XenonImageConverter** tool turns PNG and DDS files into IW5 Xbox 360 images, and dumped DDS files into PNG.
 
 Additionally, there are a couple of libraries and tools.
 A full list of the subcomponents can be found [here](https://openassettools.dev/guide/components.html).

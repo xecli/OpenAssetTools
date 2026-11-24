@@ -1,0 +1,139 @@
+# IW5 Xenon (Call of Duty: Modern Warfare 3, Xbox 360)
+
+The Xbox 360 build (TU24) is registered as its own game (`IW5XENON`) because its asset type table and structure
+layouts differ from the PC build. Its fastfiles are big-endian and compressed with XMemCompress (LZX).
+
+Every asset type the game loads from a fastfile can be read from fastfiles and written into new ones, so a zone can be
+linked from assets loaded out of other IW5 Xbox 360 fastfiles (`-l`). `Unlinker` dumps the types marked below.
+The types marked as loadable in the table in [SupportedAssetTypes.md](SupportedAssetTypes.md) also load back from their
+dumped files, and menu lists link from (edited) `.menu` text. As for IW5, an asset found as a file
+takes precedence over the asset of the same name in a loaded fastfile, so an edited file replaces the stock asset while
+the loaded fastfile provides everything there is no file for. Assets of several loaded fastfiles can be combined: the
+script strings an asset taken from a loaded fastfile uses (bone and notetrack names, path node and weapon tags) are
+written by value into the new zone's table, which holds only the script strings of the zone's own assets.
+Written fastfiles are unsigned. The game never loads `ui_map`, `aitype`, `mptype`, `character` or `xmodelalias` from a
+fastfile, so zones containing them are rejected.
+
+The zone load and write code of this game is written by hand, not generated; see [IW5XenonZoneCode.md](IW5XenonZoneCode.md).
+
+## Linking
+
+The zone definition `Unlinker` writes links again from the dumped files:
+
+- a map zone (one with a clip map, com world or gfx world) is linked with its stock fastfile loaded, for example
+  `Linker --base-folder dump/mp_dome --asset-search-path dump/mp_dome --source-search-path dump/mp_dome/zone_source
+  -l mp_dome.ff mp_dome`. Its definition lists every asset; the files replace the assets they hold and the loaded
+  fastfile provides the rest;
+- any other zone is linked from the dumped files alone. Its definition lists the assets that cannot be created from
+  files (streamed images and the types not marked as loaded below) as references to the
+  assets of other zones (`<type>,,<name>`), and leaves out the empty rawfile every zone carries, for which no file is
+  dumped. A menu of another zone that a menu list holds is listed as a reference before its menu list, which takes it in
+  place of the menu file. Change a reference to a full entry and load the stock fastfile with `-l` to ship that asset in
+  the zone instead.
+
+Weapons and vehicles name the sounds and animations they use; many of these are in other zones (the sounds of
+`common`). `Unlinker` lists the ones the zone does not hold in `zone_source/assetlist/<zone>_external.csv`, and the
+definition ignores them (`ignore,<zone>_external`), so the Linker does not look for them.
+
+A light's place in the falloff lightmap follows from the width of the attenuation image of the light before it. When
+that image is only referenced (berlin's lights use `falloff_linear`, which code_post_gfx holds), the dumped light file
+ends with the width the zone gave it, so the next light is placed without the zone that holds the image.
+
+Stock menus use expressions that compile only permissively, so link a zone with menu lists with `--menu-permissive
+--menu-no-optimization`.
+
+A zone whose language cannot be derived from its sounds or streamed images must declare it with the
+`>language,<name>` zone property (for example `>language,english`). Dumped zone definitions declare it.
+
+The Linker warns when a map zone (`mp_<name>`, `mp_<name>_load` ...) ships an asset every install shares that no
+stock map zone ships: an arena file (the install's map list) or a font. The game takes such an asset in place of its
+own while the map is loaded. Stock map zones do ship the `2d` technique set (every `_load` zone), menus and menu lists.
+
+## Materials, techniques and images
+
+Materials load from the dumped JSON and refer to their technique set and images by name; a technique set every install
+has (such as `2d`) can be referenced with `techniqueset,,2d` instead of being shipped. Technique sets compile from
+`techsets/<name>.techset` and the `techniques/<name>.tech` files it names, as on IW5 PC; the world vertex format follows
+from the name. Shaders are precompiled Xenon microcode: the programs are used as dumped, never compiled from HLSL, and
+each `.tech` file lists its passes' shader arguments as stored rather than by HLSL parameter names. Images load from
+`images/<name>.xbox360.img` or `images/<name>.dds`; a DDS file is laid out as the console stores it, with the record
+fields a texture file does not carry at the values of most stock images.
+
+## Fonts
+
+Fonts compile from a TrueType file with the IW5 font JSON (`file`, `fontSize`, `yOffset`, `generatedMaterialName`,
+`generatedGlowMaterialName`), baking glyphs 0x20 to 0xFF into their own 256-texel-wide 8_8_8_8 atlas. The stock fonts
+also carry the controller button icons as glyphs below 0x20, in the shared atlas `fonts/gamefonts_xenon`. To keep them,
+name the stock font with the optional field `keepGlyphsFrom` (for example `"keepGlyphsFrom": "fonts/smallFont"`): its
+glyphs below 0x20 are copied, metrics and texels, from its atlas (decoded from DXT5) into rows below the baked glyphs,
+and the glyph table keeps the stock order (0x20 to 0x7F at their index, the others in ascending order). The stock font
+is taken from a loaded fastfile (`-l`); a font of another name can instead come from a dump on the search path (its
+compiled font JSON, its material's JSON and the colorMap image as `images/<name>.dds`). A font that replaces the stock
+font of the same name therefore needs the fastfile holding it loaded. At the stock font's pixel height the icons are
+copied texel for texel; at another `fontSize` their metrics and texels are scaled by the ratio of the pixel heights
+(bilinear). The icons keep the stock vertical placement: `yOffset` moves only the baked glyphs. Compilation fails when
+the stock font cannot be found or its atlas cannot be decoded.
+
+A TrueType font of the stock pixel height can still draw much wider than the stock font it replaces, so text wraps or
+overflows where the menus expect the stock widths. The optional field `fitWidthTo` names a stock font (found as for
+`keepGlyphsFrom`; only its glyph metrics are used) whose widths the compiled font follows: the font keeps `fontSize` as
+its pixel height, on which the menu layout depends, while its glyphs are rendered at the height where their average
+advance over A-Z, a-z and 0-9 equals the stock font's average glyph `dx` for the same characters. Only the characters
+both fonts have count (a capitals-only TrueType font is fitted on A-Z and 0-9). The Linker prints the chosen render
+height and its scale to `fontSize`. Compilation fails when the stock font cannot be found or the two fonts have none of
+these characters in common. The optional field `glyphScale` (a number above 0, default 1) multiplies the height the
+glyphs are rendered at, after `fitWidthTo` when both are given; the pixel height (line height) stays `fontSize`.
+Glyphs rendered smaller than `fontSize` keep the baseline, so text sits low in the line with an empty band above it;
+`"centerScaled": true` moves the TrueType glyphs up by half the height lost to the scaling (rounded), centring them in
+the line. It adds to `yOffset` (which can move them further, in pixels, negative is up) and leaves the glyphs below 0x20
+kept from a stock font where they are. `keptGlyphsOffsetY` (pixels, positive is down) moves those kept glyphs instead,
+for example to line the button icons up with the centre of scaled text.
+
+The optional field `glyphImages` replaces the texels of glyphs with PNG files on the search path, for example custom
+button icons: `"glyphImages": {"1": "images/icons/a.png", "18": "images/icons/lt.png"}` (keys are codepoints). It is
+applied after `keepGlyphsFrom`; each glyph keeps its metrics (box size, advance, offsets) and the image is fitted into its
+box with the aspect ratio kept, centred, area-averaged when downscaled, with its alpha. A glyph the font does not have,
+or a PNG that is missing or cannot be decoded, fails the compilation. The button glyphs of the stock fonts (fonts with
+fewer icons have a subset; the other codepoints below 0x20 are empty boxes):
+
+| Codepoint | Button | Codepoint | Button |
+|---|---|---|---|
+| 1 | A | 16 | Left stick (L3) |
+| 2 | B | 17 | Right stick (R3) |
+| 3 | X | 18 | LT |
+| 4 | Y | 19 | RT |
+| 5 | LB | 20 | D-pad up |
+| 6 | RB | 21 | D-pad down |
+| 14 | Start | 22 | D-pad left |
+| 15 | Back | 23 | D-pad right |
+
+## Images
+
+Streamed images keep their pixels in the game's `imagefile<n>.pak` files. Pass the folders holding them (the game folder
+and any DLC package folders) with `--search-path` to dump these images. A few stock images have a level whose stored
+pixels are all zero (for example the largest level of `dustmote#0` in `mp_dome`, as stored in `imagefile1.pak`); their
+dumps show it as stored.
+
+`XenonImageConverter` turns `.png` and `.dds` files (drop them on the exe) into the console form of an image: a
+`<name>.xbox360.img` file holding the 112-byte GfxImage record followed by the tiled, byte-swapped texture memory. PNG
+files become DXT1 (opaque) or DXT5 with a full mip chain; DDS files keep their format. The semantic, category, flags and
+component swizzle, which a texture file does not carry, default to those of most stock images and can be set with
+`--semantic`, `--category`, `--flags` and `--swizzle`. With `--png`, the `.dds` files after it (such as dumped images)
+are written as `<name>.png` instead: the base level, each face of a cube map separately; one-channel formats become grey
+images and two-channel normal maps get their rebuilt blue channel.
+
+```
+XenonImageConverter loadscreen_mp_example.png
+XenonImageConverter --category 3 --semantic 2 tree_bark_col.dds
+XenonImageConverter --png images/*.dds
+```
+
+Laid out again from their dumped DDS files, the stock images stored in zones match their original records and bytes.
+Some stock images reserve the full surface size the Xbox 360 SDK computes instead of ending at the last 4 KiB page their
+levels occupy; the game reads the stored size either way, so images written by OAT use the smaller size.
+
+## Sounds
+
+Sound alias lists load from `soundaliases/<name>.csv` as `Unlinker` dumps it (one row per alias and language
+variant). Loaded sounds load from `sound/<name>.xma`, a RIFF XMA2 file. The game plays loaded sounds only as XMA, so
+a file or record in another format is refused.
