@@ -173,6 +173,11 @@ namespace
                 header.dwCaps2 |= DDSCAPS2_CUBEMAP | DDSCAPS2_CUBEMAP_POSITIVEX | DDSCAPS2_CUBEMAP_NEGATIVEX | DDSCAPS2_CUBEMAP_POSITIVEY
                                   | DDSCAPS2_CUBEMAP_NEGATIVEY | DDSCAPS2_CUBEMAP_POSITIVEZ | DDSCAPS2_CUBEMAP_NEGATIVEZ;
             }
+            else if (m_texture->GetTextureType() == TextureType::T_3D)
+            {
+                header.dwCaps |= DDSCAPS_COMPLEX;
+                header.dwCaps2 |= DDSCAPS2_VOLUME;
+            }
 
             header.dwCaps3 = 0;
             header.dwCaps4 = 0;

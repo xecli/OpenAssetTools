@@ -11,13 +11,15 @@ namespace image
     // ==============================================
     Texture::Texture(const ImageFormat* format, const bool mipMaps)
         : m_format(format),
-          m_has_mip_maps(mipMaps)
+          m_has_mip_maps(mipMaps),
+          m_mip_map_limit(0)
     {
     }
 
     Texture::Texture(Texture&& other) noexcept
         : m_format(other.m_format),
           m_has_mip_maps(other.m_has_mip_maps),
+          m_mip_map_limit(other.m_mip_map_limit),
           m_data(std::move(other.m_data))
     {
     }
@@ -26,6 +28,7 @@ namespace image
     {
         m_format = other.m_format;
         m_has_mip_maps = other.m_has_mip_maps;
+        m_mip_map_limit = other.m_mip_map_limit;
         m_data = std::move(other.m_data);
 
         other.m_data = nullptr;
@@ -82,6 +85,26 @@ namespace image
     bool Texture::HasMipMaps() const
     {
         return m_has_mip_maps;
+    }
+
+    void Texture::LimitMipMapCount(const int count)
+    {
+        assert(!m_data);
+        m_mip_map_limit = std::max(count, 1);
+        m_has_mip_maps = m_has_mip_maps && m_mip_map_limit > 1;
+    }
+
+    int Texture::LimitedMipMapCount(unsigned maxDimension) const
+    {
+        int mipMapCount = 0;
+
+        while (maxDimension != 0)
+        {
+            maxDimension >>= 1;
+            mipMapCount++;
+        }
+
+        return m_mip_map_limit > 0 ? std::min(mipMapCount, m_mip_map_limit) : mipMapCount;
     }
 
     uint8_t* Texture::GetBufferForMipLevel(const int mipLevel)
@@ -162,17 +185,7 @@ namespace image
 
     int Texture2D::GetMipMapCount() const
     {
-        unsigned maxDimension = std::max(m_width, m_height);
-
-        int mipMapCount = 0;
-
-        while (maxDimension != 0)
-        {
-            maxDimension >>= 1;
-            mipMapCount++;
-        }
-
-        return mipMapCount;
+        return LimitedMipMapCount(std::max(m_width, m_height));
     }
 
     uint8_t* Texture2D::GetBufferForMipLevel(const int mipLevel, const int face)
@@ -391,17 +404,7 @@ namespace image
 
     int Texture3D::GetMipMapCount() const
     {
-        unsigned maxDimension = std::max({m_width, m_height, m_depth});
-
-        int mipMapCount = 0;
-
-        while (maxDimension != 0)
-        {
-            maxDimension >>= 1;
-            mipMapCount++;
-        }
-
-        return mipMapCount;
+        return LimitedMipMapCount(std::max({m_width, m_height, m_depth}));
     }
 
     uint8_t* Texture3D::GetBufferForMipLevel(const int mipLevel, const int face)

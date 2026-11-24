@@ -218,6 +218,7 @@ namespace image
         const ImageFormatBlockCompressed BC3(ImageFormatId::BC3, "BC3", oat::D3DFMT_DXT5, oat::DXGI_FORMAT_BC3_UNORM, 4, 128, true, true, true, true);
         const ImageFormatBlockCompressed BC4(ImageFormatId::BC4, "BC4", oat::D3DFMT_UNKNOWN, oat::DXGI_FORMAT_BC4_UNORM, 4, 64, true, false, false, false);
         const ImageFormatBlockCompressed BC5(ImageFormatId::BC5, "BC5", oat::D3DFMT_UNKNOWN, oat::DXGI_FORMAT_BC5_UNORM, 4, 128, true, true, false, false);
+        const ImageFormatUnsigned R16(ImageFormatId::R16, "R16", oat::D3DFMT_L16, oat::DXGI_FORMAT_R16_UNORM, 16, 0, 16, 0, 0, 0, 0, 0, 0);
 
         const ImageFormat* const ALL[static_cast<unsigned>(ImageFormatId::MAX)]{
             &B8_G8_R8,
@@ -233,6 +234,7 @@ namespace image
             &BC3,
             &BC4,
             &BC5,
+            &R16,
         };
     } // namespace format
 } // namespace image

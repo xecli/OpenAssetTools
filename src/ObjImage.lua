@@ -11,6 +11,7 @@ end
 function ObjImage:link(links)
 	links:add(self:name())
 	links:linkto(Utils)
+	links:linkto(stb)
 end
 
 function ObjImage:use()
@@ -44,4 +45,5 @@ function ObjImage:project()
 		
 		self:include(includes)
 		Utils:include(includes)
+		stb:include(includes)
 end

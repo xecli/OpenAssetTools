@@ -4,6 +4,7 @@
 #include "Utils/FileUtils.h"
 #include "Utils/Logging/Log.h"
 
+#include <algorithm>
 #include <format>
 #include <iostream>
 #include <memory>
@@ -24,6 +25,7 @@ namespace
               m_width(0u),
               m_height(0u),
               m_depth(0u),
+              m_mip_map_count(1u),
               m_format(nullptr)
         {
         }
@@ -213,6 +215,7 @@ namespace
             // I encountered both files that have the flag without them actually having mipmaps (mipMapCount == 1)
             // and also files that have mipMapCount > 1 but not the flag
             m_has_mip_maps = header.dwMipMapCount > 1;
+            m_mip_map_count = header.dwMipMapCount;
 
             if (header.dwCaps2 & DDSCAPS2_CUBEMAP)
                 m_texture_type = TextureType::T_CUBE;
@@ -246,6 +249,10 @@ namespace
                 return nullptr;
             }
 
+            // A file may hold fewer levels than the full chain.
+            if (m_has_mip_maps)
+                result->LimitMipMapCount(static_cast<int>(std::min(m_mip_map_count, 32u)));
+
             const auto mipMapCount = m_has_mip_maps ? result->GetMipMapCount() : 1;
             const auto faceCount = m_texture_type == TextureType::T_CUBE ? 6 : 1;
 
@@ -276,6 +283,7 @@ namespace
         unsigned m_width;
         unsigned m_height;
         unsigned m_depth;
+        unsigned m_mip_map_count;
         const ImageFormat* m_format;
     };
 } // namespace

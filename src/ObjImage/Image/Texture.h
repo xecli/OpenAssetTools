@@ -45,10 +45,18 @@ namespace image
         [[nodiscard]] bool HasMipMaps() const;
         [[nodiscard]] virtual int GetMipMapCount() const = 0;
 
+        // Keeps only the first count levels of the mip chain (a texture file may hold fewer levels than the full chain
+        // down to 1x1). Call before Allocate.
+        void LimitMipMapCount(int count);
+
     protected:
         const ImageFormat* m_format;
         bool m_has_mip_maps;
+        int m_mip_map_limit;
         std::unique_ptr<uint8_t[]> m_data;
+
+        // The level count of a full chain for the largest edge, cut to the limit when one is set.
+        [[nodiscard]] int LimitedMipMapCount(unsigned maxDimension) const;
 
         Texture(const ImageFormat* format, bool mipMaps);
         Texture(Texture&& other) noexcept;
