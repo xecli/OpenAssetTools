@@ -9,6 +9,7 @@
 #include "SearchPath/SharedSearchPaths.h"
 #include "UnlinkerArgs.h"
 #include "Utils/Logging/Log.h"
+#include "Zone/AssetList/AssetListOutputStream.h"
 #include "Zone/Definition/ZoneDefWriter.h"
 #include "Zone/LoadedZoneInformation.h"
 #include "ZoneLoading.h"
@@ -17,6 +18,7 @@
 #include <format>
 #include <fstream>
 #include <ranges>
+#include <sstream>
 
 namespace fs = std::filesystem;
 
@@ -139,6 +141,27 @@ namespace
             zoneDefWriter->WriteZoneDef(zoneDefinitionFile, zone, m_args.m_use_gdt, m_args.m_minimal_zone_def);
 
             zoneDefinitionFile.close();
+
+            // The definition ignores the assets of other zones that the zone's assets name through this asset list.
+            const auto externalAssets = zoneDefWriter->GetExternalAssets(zone);
+            if (!externalAssets.m_entries.empty())
+            {
+                auto assetListFilePath(zoneDefinitionFileFolder);
+                assetListFilePath.append("assetlist");
+                fs::create_directories(assetListFilePath);
+                assetListFilePath.append(std::format("{}.csv", IZoneDefWriter::GetExternalAssetListName(zone.m_name)));
+
+                std::ofstream assetListFile(assetListFilePath, std::fstream::out | std::fstream::binary);
+                if (!assetListFile.is_open())
+                {
+                    con::error("Failed to open file for the external asset list of zone \"{}\".", zone.m_name);
+                    return false;
+                }
+
+                AssetListOutputStream assetListStream(assetListFile, zone.m_game_id);
+                for (const auto& entry : externalAssets.m_entries)
+                    assetListStream.WriteEntry(entry);
+            }
 
             return true;
         }

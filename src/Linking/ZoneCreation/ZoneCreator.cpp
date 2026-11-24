@@ -18,7 +18,7 @@ namespace
 {
     std::unique_ptr<Zone> CreateZone(const ZoneCreationContext& context, const GameId gameId)
     {
-        auto zone = std::make_unique<Zone>(context.m_definition->m_name, 0, gameId, GamePlatform::PC);
+        auto zone = std::make_unique<Zone>(context.m_definition->m_name, 0, gameId, gameId == GameId::IW5XENON ? GamePlatform::XBOX : GamePlatform::PC);
 
         // Optional ">language,<name>" property (names as LocalizeCommon spells them). Writers
         // whose format records the zone's language use it when the assets do not imply one.
