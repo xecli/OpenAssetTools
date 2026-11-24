@@ -15,15 +15,27 @@ using namespace IW5;
 
 namespace
 {
+    constexpr attachment::ReferencedAssetTypes IW5_ASSET_TYPES{
+        .tracer = ASSET_TYPE_TRACER,
+        .material = ASSET_TYPE_MATERIAL,
+        .fx = ASSET_TYPE_FX,
+        .sound = ASSET_TYPE_SOUND,
+        .xmodel = ASSET_TYPE_XMODEL,
+    };
+
     class JsonLoader
     {
     public:
-        JsonLoader(std::istream& stream, MemoryManager& memory, AssetCreationContext& context, AssetRegistration<AssetAttachment>& registration)
+        JsonLoader(std::istream& stream,
+                   MemoryManager& memory,
+                   AssetCreationContext& context,
+                   GenericAssetRegistration& registration,
+                   const attachment::ReferencedAssetTypes& assetTypes)
             : m_stream(stream),
               m_memory(memory),
               m_context(context),
-              m_registration(registration)
-
+              m_registration(registration),
+              m_asset_types(assetTypes)
         {
         }
 
@@ -127,49 +139,49 @@ namespace
 
         bool CreateTracerFromJson(const std::string& assetName, TracerDef*& tracerPtr, const WeaponAttachment& attachment) const
         {
-            auto* tracer = m_context.LoadDependency<AssetTracer>(assetName);
+            auto* tracer = m_context.LoadDependencyGeneric(m_asset_types.tracer, assetName);
             if (!tracer)
             {
                 PrintError(attachment, std::format("Could not find tracer {}", assetName));
                 return false;
             }
             m_registration.AddDependency(tracer);
-            tracerPtr = tracer->Asset();
+            tracerPtr = static_cast<TracerDef*>(tracer->m_ptr);
 
             return true;
         }
 
         bool CreateMaterialFromJson(const std::string& assetName, Material*& materialPtr, const WeaponAttachment& attachment) const
         {
-            auto* material = m_context.LoadDependency<AssetMaterial>(assetName);
+            auto* material = m_context.LoadDependencyGeneric(m_asset_types.material, assetName);
             if (!material)
             {
                 PrintError(attachment, std::format("Could not find material {}", assetName));
                 return false;
             }
             m_registration.AddDependency(material);
-            materialPtr = material->Asset();
+            materialPtr = static_cast<Material*>(material->m_ptr);
 
             return true;
         }
 
         bool CreateFxFromJson(const std::string& assetName, FxEffectDef*& fxPtr, const WeaponAttachment& attachment) const
         {
-            auto* fx = m_context.LoadDependency<AssetFx>(assetName);
+            auto* fx = m_context.LoadDependencyGeneric(m_asset_types.fx, assetName);
             if (!fx)
             {
                 PrintError(attachment, std::format("Could not find fx {}", assetName));
                 return false;
             }
             m_registration.AddDependency(fx);
-            fxPtr = fx->Asset();
+            fxPtr = static_cast<FxEffectDef*>(fx->m_ptr);
 
             return true;
         }
 
         bool CreateSoundFromJson(const std::string& assetName, SndAliasCustom& sndAliasCustom, const WeaponAttachment& attachment) const
         {
-            m_registration.AddIndirectAssetReference(m_context.LoadIndirectAssetReference<AssetSound>(assetName));
+            m_registration.AddIndirectAssetReference(m_context.LoadIndirectAssetReferenceGeneric(m_asset_types.sound, assetName));
             sndAliasCustom.name = m_memory.Alloc<snd_alias_list_name>();
             sndAliasCustom.name->soundName = m_memory.Dup(assetName.c_str());
 
@@ -178,14 +190,14 @@ namespace
 
         bool CreateXModelFromJson(const std::string& assetName, XModel*& xmodelPtr, const WeaponAttachment& attachment) const
         {
-            auto* xmodel = m_context.LoadDependency<AssetXModel>(assetName);
+            auto* xmodel = m_context.LoadDependencyGeneric(m_asset_types.xmodel, assetName);
             if (!xmodel)
             {
                 PrintError(attachment, std::format("Could not find xmodel {}", assetName));
                 return false;
             }
             m_registration.AddDependency(xmodel);
-            xmodelPtr = xmodel->Asset();
+            xmodelPtr = static_cast<XModel*>(xmodel->m_ptr);
 
             return true;
         }
@@ -629,7 +641,8 @@ namespace
         std::istream& m_stream;
         MemoryManager& m_memory;
         AssetCreationContext& m_context;
-        AssetRegistration<AssetAttachment>& m_registration;
+        GenericAssetRegistration& m_registration;
+        const attachment::ReferencedAssetTypes& m_asset_types;
     };
 
     class AttachmentLoader final : public AssetCreator<AssetAttachment>
@@ -651,8 +664,7 @@ namespace
             attachment->szInternalName = m_memory.Dup(assetName.c_str());
 
             AssetRegistration<AssetAttachment> registration(assetName, attachment);
-            const JsonLoader loader(*file.m_stream, m_memory, context, registration);
-            if (!loader.Load(*attachment))
+            if (!attachment::LoadJsonIW5(*file.m_stream, m_memory, context, registration, *attachment, IW5_ASSET_TYPES))
             {
                 con::error("Failed to load attachment \"{}\"", assetName);
                 return AssetCreationResult::Failure();
@@ -669,6 +681,17 @@ namespace
 
 namespace attachment
 {
+    bool LoadJsonIW5(std::istream& stream,
+                     MemoryManager& memory,
+                     AssetCreationContext& context,
+                     GenericAssetRegistration& registration,
+                     WeaponAttachment& attachment,
+                     const ReferencedAssetTypes& assetTypes)
+    {
+        const JsonLoader loader(stream, memory, context, registration, assetTypes);
+        return loader.Load(attachment);
+    }
+
     std::unique_ptr<AssetCreator<AssetAttachment>> CreateLoaderIW5(MemoryManager& memory, ISearchPath& searchPath)
     {
         return std::make_unique<AttachmentLoader>(memory, searchPath);

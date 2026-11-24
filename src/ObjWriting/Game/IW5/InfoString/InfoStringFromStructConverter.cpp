@@ -1,6 +1,8 @@
 #include "InfoStringFromStructConverter.h"
 
 #include <cassert>
+#include <cstdlib>
+#include <format>
 
 using namespace IW5;
 
@@ -42,8 +44,21 @@ void InfoStringFromStructConverter::FillFromBaseField(const cspField_t& field)
 
     case CSPFT_MPH_TO_INCHES_PER_SEC:
     {
+        // The game's linker multiplies the speed in miles per hour by 17.6 in double precision: the shortest text that is
+        // linked as the same value.
         const auto* num = reinterpret_cast<float*>(reinterpret_cast<uintptr_t>(m_structure) + field.iOffset);
-        m_info_string.SetValueForKey(std::string(field.szName), std::to_string(*num / 17.6f));
+        const auto mph = static_cast<double>(*num) / 17.6;
+        auto text = std::format("{}", mph);
+        for (auto precision = 1; precision <= 17; precision++)
+        {
+            const auto candidate = std::strtod(std::format("{:.{}g}", mph, precision).c_str(), nullptr);
+            if (static_cast<float>(candidate * 17.6) == *num)
+            {
+                text = std::format("{}", candidate);
+                break;
+            }
+        }
+        m_info_string.SetValueForKey(std::string(field.szName), text);
         break;
     }
 

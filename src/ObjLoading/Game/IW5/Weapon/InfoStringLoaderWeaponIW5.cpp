@@ -359,11 +359,14 @@ namespace
             currentOverride.unused = 0u;
             std::string lastAttachment;
 
-            auto i = 0u;
+            // The overrides of one attachment are one entry: a new entry starts with the first line and with each line
+            // naming another attachment than the line before.
+            auto first = true;
             for (const auto& overrideValues : valueArray)
             {
-                if (i == 0u || lastAttachment != overrideValues[0])
+                if (first || lastAttachment != overrideValues[0])
                 {
+                    first = false;
                     if (currentOverrideKeyOffset > 0u)
                         overrideVector.emplace_back(currentOverride);
 

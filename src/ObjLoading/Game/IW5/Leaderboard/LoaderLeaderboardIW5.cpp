@@ -140,8 +140,7 @@ namespace
             auto* leaderboardDef = m_memory.Alloc<LeaderboardDef>();
             leaderboardDef->name = m_memory.Dup(assetName.c_str());
 
-            const JsonLoader loader(*file.m_stream, m_memory);
-            if (!loader.Load(*leaderboardDef))
+            if (!leaderboard::LoadJsonIW5(*file.m_stream, m_memory, *leaderboardDef))
             {
                 con::error("Failed to load leaderboard \"{}\"", assetName);
                 return AssetCreationResult::Failure();
@@ -158,6 +157,12 @@ namespace
 
 namespace leaderboard
 {
+    bool LoadJsonIW5(std::istream& stream, MemoryManager& memory, LeaderboardDef& leaderboardDef)
+    {
+        const JsonLoader loader(stream, memory);
+        return loader.Load(leaderboardDef);
+    }
+
     std::unique_ptr<AssetCreator<AssetLeaderboard>> CreateLoaderIW5(MemoryManager& memory, ISearchPath& searchPath)
     {
         return std::make_unique<LeaderboardLoader>(memory, searchPath);

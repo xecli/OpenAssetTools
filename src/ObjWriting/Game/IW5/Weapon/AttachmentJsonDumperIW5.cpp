@@ -20,11 +20,13 @@ namespace
         {
         }
 
-        void Dump(const WeaponAttachment* attachment) const
+        void Dump(const WeaponAttachment* attachment, const std::vector<std::string>& nullFields = {}) const
         {
             JsonWeaponAttachment jsonWeaponAttachment;
             CreateJsonAttachment(jsonWeaponAttachment, *attachment);
             json jRoot = jsonWeaponAttachment;
+            if (!nullFields.empty())
+                jRoot["nullFields"] = nullFields;
 
             jRoot["_type"] = "attachment";
             jRoot["_version"] = 1;
@@ -395,14 +397,33 @@ namespace
 
 namespace attachment
 {
-    void JsonDumperIW5::DumpAsset(AssetDumpingContext& context, const XAssetInfo<AssetAttachment::Type>& asset)
+    void JsonDumperIW5::DumpAttachment(AssetDumpingContext& context, const std::string& assetName, const WeaponAttachment& attachment)
     {
-        const auto assetFile = context.OpenAssetFile(GetJsonFileNameForAssetName(asset.m_name));
+        const auto assetFile = context.OpenAssetFile(GetJsonFileNameForAssetName(assetName));
 
         if (!assetFile)
             return;
 
         const JsonDumperImpl dumper(context, *assetFile);
-        dumper.Dump(asset.Asset());
+        dumper.Dump(&attachment);
+    }
+
+    void JsonDumperIW5::DumpAttachment(AssetDumpingContext& context,
+                                       const std::string& assetName,
+                                       const WeaponAttachment& attachment,
+                                       const std::vector<std::string>& nullFields)
+    {
+        const auto assetFile = context.OpenAssetFile(GetJsonFileNameForAssetName(assetName));
+
+        if (!assetFile)
+            return;
+
+        const JsonDumperImpl dumper(context, *assetFile);
+        dumper.Dump(&attachment, nullFields);
+    }
+
+    void JsonDumperIW5::DumpAsset(AssetDumpingContext& context, const XAssetInfo<AssetAttachment::Type>& asset)
+    {
+        DumpAttachment(context, asset.m_name, *asset.Asset());
     }
 } // namespace attachment

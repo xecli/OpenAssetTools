@@ -458,15 +458,16 @@ namespace
                 if (fxOverride.fxType < FXTYPE_COUNT)
                     ss << fxOverrideTypeNames[fxOverride.fxType] << ' ';
 
+                // An effect of another zone is named with a leading comma, which is not part of its name.
                 if (fxOverride.overrideFx && fxOverride.overrideFx->name && fxOverride.overrideFx->name[0])
-                    ss << fxOverride.overrideFx->name;
+                    ss << AssetName(fxOverride.overrideFx->name);
                 else
                     ss << "none";
 
                 ss << ' ';
 
                 if (fxOverride.altmodeFx && fxOverride.altmodeFx->name && fxOverride.altmodeFx->name[0])
-                    ss << fxOverride.altmodeFx->name;
+                    ss << AssetName(fxOverride.altmodeFx->name);
                 else
                     ss << "none";
             }
@@ -664,22 +665,22 @@ namespace
         }
     }
 
-    InfoString CreateInfoString(const XAssetInfo<WeaponCompleteDef>& asset)
+    InfoString CreateInfoString(const WeaponCompleteDef& weapon, const Zone& zone)
     {
         const auto fullDef = std::make_unique<WeaponFullDef>();
         memset(fullDef.get(), 0, sizeof(WeaponFullDef));
-        CopyToFullDef(asset.Asset(), fullDef.get());
+        CopyToFullDef(&weapon, fullDef.get());
 
         InfoStringFromWeaponConverter converter(fullDef.get(),
                                                 weapon_fields,
                                                 std::extent_v<decltype(weapon_fields)>,
-                                                [asset](const scr_string_t scrStr) -> std::string
+                                                [&zone](const scr_string_t scrStr) -> std::string
                                                 {
-                                                    assert(scrStr < asset.m_zone->m_script_strings.Count());
-                                                    if (scrStr >= asset.m_zone->m_script_strings.Count())
+                                                    assert(scrStr < zone.m_script_strings.Count());
+                                                    if (scrStr >= zone.m_script_strings.Count())
                                                         return "";
 
-                                                    return asset.m_zone->m_script_strings[scrStr];
+                                                    return zone.m_script_strings[scrStr];
                                                 });
 
         return converter.Convert();
@@ -702,11 +703,10 @@ namespace
         return graph;
     }
 
-    void DumpAccuracyGraphs(AssetDumpingContext& context, const XAssetInfo<WeaponCompleteDef>& asset)
+    void DumpAccuracyGraphs(AssetDumpingContext& context, const WeaponCompleteDef& weapon)
     {
         auto* accuracyGraphWriter = context.GetZoneAssetDumperState<AccuracyGraphWriter>();
-        const auto weapon = asset.Asset();
-        const auto* weapDef = weapon->weapDef;
+        const auto* weapDef = weapon.weapDef;
 
         if (!weapDef)
             return;
@@ -737,31 +737,48 @@ namespace
 
 namespace weapon
 {
-    void DumperIW5::DumpAsset(AssetDumpingContext& context, const XAssetInfo<AssetWeapon::Type>& asset)
+    void DumperIW5::DumpWeapon(AssetDumpingContext& context,
+                               const std::string& assetName,
+                               const WeaponCompleteDef& weapon,
+                               const Zone& zone,
+                               const std::vector<std::pair<std::string, std::string>>& extraValues)
     {
+        const auto createInfoString = [&]
+        {
+            auto infoString = CreateInfoString(weapon, zone);
+            for (const auto& [key, value] : extraValues)
+                infoString.SetValueForKey(key, value);
+            return infoString;
+        };
+
         // TODO: only dump infostring fields when non-default
 
         // Only dump raw when no gdt available
         if (context.m_gdt)
         {
-            const auto infoString = CreateInfoString(asset);
-            GdtEntry gdtEntry(asset.m_name, GDF_FILENAME_WEAPON);
+            const auto infoString = createInfoString();
+            GdtEntry gdtEntry(assetName, GDF_FILENAME_WEAPON);
             infoString.ToGdtProperties(INFO_STRING_PREFIX_WEAPON, gdtEntry);
             context.m_gdt->WriteEntry(gdtEntry);
         }
         else
         {
-            const auto assetFile = context.OpenAssetFile(GetFileNameForAssetName(asset.m_name));
+            const auto assetFile = context.OpenAssetFile(GetFileNameForAssetName(assetName));
 
             if (!assetFile)
                 return;
 
             auto& stream = *assetFile;
-            const auto infoString = CreateInfoString(asset);
+            const auto infoString = createInfoString();
             const auto stringValue = infoString.ToString(INFO_STRING_PREFIX_WEAPON);
             stream.write(stringValue.c_str(), stringValue.size());
         }
 
-        DumpAccuracyGraphs(context, asset);
+        DumpAccuracyGraphs(context, weapon);
+    }
+
+    void DumperIW5::DumpAsset(AssetDumpingContext& context, const XAssetInfo<AssetWeapon::Type>& asset)
+    {
+        DumpWeapon(context, asset.m_name, *asset.Asset(), *asset.m_zone);
     }
 } // namespace weapon

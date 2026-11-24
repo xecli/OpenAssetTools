@@ -20,7 +20,7 @@ namespace
                                         ZoneScriptStrings& zoneScriptStrings,
                                         MemoryManager& memory,
                                         AssetCreationContext& context,
-                                        AssetRegistration<AssetPhysPreset>& registration,
+                                        GenericAssetRegistration& registration,
                                         const cspField_t* fields,
                                         const size_t fieldCount)
             : InfoStringToStructConverter(infoString, &physPreset, zoneScriptStrings, memory, context, registration, fields, fieldCount)
@@ -70,6 +70,23 @@ namespace
 
 namespace phys_preset
 {
+    bool ConvertInfoStringIW5(const InfoString& infoString,
+                              PhysPreset& physPreset,
+                              ZoneScriptStrings& zoneScriptStrings,
+                              MemoryManager& memory,
+                              AssetCreationContext& context,
+                              GenericAssetRegistration& registration)
+    {
+        PhysPresetInfo physPresetInfo{};
+        InfoStringToPhysPresetConverter converter(
+            infoString, physPresetInfo, zoneScriptStrings, memory, context, registration, phys_preset_fields, std::extent_v<decltype(phys_preset_fields)>);
+        if (!converter.Convert())
+            return false;
+
+        CopyFromPhysPresetInfo(physPresetInfo, physPreset);
+        return true;
+    }
+
     InfoStringLoaderIW5::InfoStringLoaderIW5(MemoryManager& memory, Zone& zone)
         : m_memory(memory),
           m_zone(zone)
@@ -82,23 +99,11 @@ namespace phys_preset
         physPreset->name = m_memory.Dup(assetName.c_str());
 
         AssetRegistration<AssetPhysPreset> registration(assetName, physPreset);
-
-        PhysPresetInfo physPresetInfo{};
-        InfoStringToPhysPresetConverter converter(infoString,
-                                                  physPresetInfo,
-                                                  m_zone.m_script_strings,
-                                                  m_memory,
-                                                  context,
-                                                  registration,
-                                                  phys_preset_fields,
-                                                  std::extent_v<decltype(phys_preset_fields)>);
-        if (!converter.Convert())
+        if (!ConvertInfoStringIW5(infoString, *physPreset, m_zone.m_script_strings, m_memory, context, registration))
         {
             con::error("Failed to parse phys preset: \"{}\"", assetName);
             return AssetCreationResult::Failure();
         }
-
-        CopyFromPhysPresetInfo(physPresetInfo, *physPreset);
 
         return AssetCreationResult::Success(context.AddAsset(std::move(registration)));
     }
