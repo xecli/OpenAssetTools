@@ -4,30 +4,65 @@
 
 #include <format>
 #include <lzx.h>
+#include <utility>
 
 namespace
 {
-    uint8_t NextByte(const uint8_t* input, size_t& offset, size_t& remainingSize)
+    size_t ReadBigEndian16(const std::uint8_t* bytes)
     {
-        const auto value = input[offset];
-        offset++;
-        remainingSize--;
-        return value;
-    }
-
-    uint16_t CombineHighLow(const uint8_t highByte, const uint8_t lowByte)
-    {
-        return static_cast<uint16_t>(static_cast<uint16_t>(static_cast<uint16_t>(highByte) << 8u) | static_cast<uint16_t>(lowByte));
-    }
-
-    void LogErrorHeaderSpace(size_t remainingInputSize)
-    {
-        con::error("XMemDecompress: Not enough data for header: {}", remainingInputSize);
+        return (static_cast<size_t>(bytes[0]) << 8u) | static_cast<size_t>(bytes[1]);
     }
 } // namespace
 
+namespace xmem
+{
+    size_t FrameHeaderSize(const std::uint8_t* firstBytes)
+    {
+        if (firstBytes[0] == 0xFF)
+            return MAX_FRAME_HEADER_SIZE;
+
+        // End marker
+        if (firstBytes[0] == 0 && firstBytes[1] == 0)
+            return MAX_FRAME_HEADER_SIZE;
+
+        return MIN_FRAME_HEADER_SIZE;
+    }
+
+    FrameHeader ParseFrameHeader(const std::uint8_t* header)
+    {
+        const auto headerSize = FrameHeaderSize(header);
+        FrameHeader result{FrameHeaderType::INVALID, headerSize, 0u, 0u};
+
+        if (header[0] == 0xFF)
+        {
+            result.m_output_size = ReadBigEndian16(header + 1);
+            result.m_compressed_size = ReadBigEndian16(header + 3);
+            if (result.m_output_size > 0u && result.m_output_size <= FRAME_SIZE && result.m_compressed_size > 0u)
+                result.m_type = FrameHeaderType::FRAME;
+            return result;
+        }
+
+        if (headerSize == MAX_FRAME_HEADER_SIZE)
+        {
+            if (header[2] == 0 && header[3] == 0 && header[4] == 0)
+                result.m_type = FrameHeaderType::END;
+            return result;
+        }
+
+        result.m_output_size = FRAME_SIZE;
+        result.m_compressed_size = ReadBigEndian16(header);
+        result.m_type = FrameHeaderType::FRAME;
+        return result;
+    }
+} // namespace xmem
+
 XMemDecompressContext::XMemDecompressContext()
-    : m_lzx_state(lzx_init(17))
+    : XMemDecompressContext(17u, true)
+{
+}
+
+XMemDecompressContext::XMemDecompressContext(const unsigned windowBits, const bool padUncompressedBlocks)
+    : m_lzx_state(padUncompressedBlocks ? lzx_init(static_cast<int>(windowBits)) : lzx_init_xmem(static_cast<int>(windowBits)))
 {
 }
 
@@ -38,104 +73,88 @@ XMemDecompressContext::~XMemDecompressContext()
 }
 
 XMemDecompressContext::XMemDecompressContext(XMemDecompressContext&& other) noexcept
-    : m_lzx_state(other.m_lzx_state)
+    : m_lzx_state(std::exchange(other.m_lzx_state, nullptr))
 {
-    other.m_lzx_state = nullptr;
 }
 
 XMemDecompressContext& XMemDecompressContext::operator=(XMemDecompressContext&& other) noexcept
 {
-    m_lzx_state = other.m_lzx_state;
-    other.m_lzx_state = nullptr;
+    if (this != &other)
+    {
+        if (m_lzx_state)
+            lzx_teardown(static_cast<lzx_state*>(m_lzx_state));
+        m_lzx_state = std::exchange(other.m_lzx_state, nullptr);
+    }
+
     return *this;
+}
+
+bool XMemDecompressContext::IsValid() const
+{
+    return m_lzx_state != nullptr;
 }
 
 void XMemDecompressContext::Reset() const
 {
-    lzx_reset(static_cast<lzx_state*>(m_lzx_state));
+    if (m_lzx_state)
+        lzx_reset(static_cast<lzx_state*>(m_lzx_state));
 }
 
-std::optional<size_t> XMemDecompressContext::Process(const uint8_t* input, const size_t inputLength, uint8_t* output, const size_t outputBufferSize) const
+bool XMemDecompressContext::DecompressFrame(const std::uint8_t* input, const size_t inputLength, std::uint8_t* output, const size_t outputLength) const
 {
-    size_t curInputOffset = 0uz;
-    size_t curInputSize = inputLength;
+    if (!m_lzx_state || inputLength == 0u || inputLength > xmem::MAX_COMPRESSED_FRAME_SIZE || outputLength == 0u || outputLength > xmem::FRAME_SIZE)
+        return false;
 
-    size_t curOutputOffset = 0uz;
-    size_t curOutputSize = outputBufferSize;
+    return lzx_decompress(static_cast<lzx_state*>(m_lzx_state), input, output, static_cast<int>(inputLength), static_cast<int>(outputLength)) == DECR_OK;
+}
 
-    uint8_t lowByte;
-    uint16_t dstSize, srcSize;
+std::optional<size_t>
+    XMemDecompressContext::Process(const std::uint8_t* input, const size_t inputLength, std::uint8_t* output, const size_t outputBufferSize) const
+{
+    size_t inputOffset = 0uz;
+    size_t outputOffset = 0uz;
 
-    while (curInputSize > 0)
+    while (inputOffset < inputLength)
     {
-        uint8_t highByte = NextByte(input, curInputOffset, curInputSize);
-
-        uint8_t suffixSize;
-        if (highByte == 0xFF) // magic number: output is smaller than 0x8000
+        const auto remainingInput = inputLength - inputOffset;
+        if (remainingInput < xmem::MIN_FRAME_HEADER_SIZE || remainingInput < xmem::FrameHeaderSize(&input[inputOffset]))
         {
-            if (curInputSize < 4)
-            {
-                LogErrorHeaderSpace(curInputSize);
-                return std::nullopt;
-            }
-
-            highByte = NextByte(input, curInputOffset, curInputSize);
-            lowByte = NextByte(input, curInputOffset, curInputSize);
-            dstSize = CombineHighLow(highByte, lowByte);
-
-            highByte = NextByte(input, curInputOffset, curInputSize);
-            lowByte = NextByte(input, curInputOffset, curInputSize);
-            srcSize = CombineHighLow(highByte, lowByte);
-
-            // The game seems to skip a 5 byte suffix after these blocks, not sure why.
-            suffixSize = 5u;
-        }
-        else
-        {
-            if (curInputSize < 1)
-            {
-                LogErrorHeaderSpace(curInputSize);
-                return std::nullopt;
-            }
-
-            dstSize = 0x8000u;
-            lowByte = NextByte(input, curInputOffset, curInputSize);
-            srcSize = CombineHighLow(highByte, lowByte);
-
-            suffixSize = 0u;
-        }
-
-        if (srcSize == 0 || dstSize == 0)
-        {
-            // Other implementations do not handle this as a failure, game code suggests otherwise though
-            con::error("XMemDecompress: EOF: {} {}, {}", srcSize, dstSize, curInputSize);
+            con::error("XMemDecompress: Not enough data for header: {}", remainingInput);
             return std::nullopt;
         }
 
-        if (static_cast<size_t>(srcSize) + suffixSize > curInputSize)
+        const auto header = xmem::ParseFrameHeader(&input[inputOffset]);
+        if (header.m_type == xmem::FrameHeaderType::END)
+            break;
+
+        if (header.m_type != xmem::FrameHeaderType::FRAME)
         {
-            con::error("XMemDecompress: block size bigger than remaining data: {} > {}", srcSize, curInputSize);
+            con::error("XMemDecompress: invalid frame header");
             return std::nullopt;
         }
 
-        if (dstSize > curOutputSize)
+        inputOffset += header.m_header_size;
+        if (header.m_compressed_size > inputLength - inputOffset)
         {
-            con::error("XMemDecompress: output size bigger than remaining data: {} > {}", dstSize, curOutputSize);
+            con::error("XMemDecompress: block size bigger than remaining data: {} > {}", header.m_compressed_size, inputLength - inputOffset);
             return std::nullopt;
         }
 
-        auto ret = lzx_decompress(static_cast<lzx_state*>(m_lzx_state), &input[curInputOffset], &output[curOutputOffset], srcSize, dstSize);
-        curInputOffset += srcSize + suffixSize;
-        curInputSize -= (srcSize + suffixSize);
-        curOutputOffset += dstSize;
-        curOutputSize -= srcSize;
-
-        if (ret != DECR_OK)
+        if (header.m_output_size > outputBufferSize - outputOffset)
         {
-            con::error("XMemDecompress: lzx decompression failed: {}", ret);
+            con::error("XMemDecompress: output size bigger than remaining space: {} > {}", header.m_output_size, outputBufferSize - outputOffset);
             return std::nullopt;
         }
+
+        if (!DecompressFrame(&input[inputOffset], header.m_compressed_size, &output[outputOffset], header.m_output_size))
+        {
+            con::error("XMemDecompress: lzx decompression failed");
+            return std::nullopt;
+        }
+
+        inputOffset += header.m_compressed_size;
+        outputOffset += header.m_output_size;
     }
 
-    return curOutputOffset;
+    return outputOffset;
 }

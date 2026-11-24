@@ -1,0 +1,50 @@
+{
+  "encoder": "xcompress32_encode_cli.exe",
+  "encoder_sha256": "9057795b1e02c33db58093ba1694fb5fee0386889b16bb32366978986ae85772",
+  "parameters": {
+    "window_size": "0x00080000",
+    "partition_size": "0x00080000"
+  },
+  "cases": [
+    {
+      "name": "deterministic-random",
+      "raw_size": 1179685,
+      "raw_sha256": "cd47e46862cb6ee76460e71d11f2fadb69db17427ee00a6cf92c8023f926884b",
+      "encoded_size": 1180055,
+      "encoded_sha256": "82e45547e8fd3acf65f7e965dc098ef496891321948dad91819fa63d4c6437d2",
+      "frame_count": 37,
+      "decoded_size_from_frames": 1179685,
+      "encoder_status": "pass"
+    },
+    {
+      "name": "repeated-pattern",
+      "raw_size": 1310787,
+      "raw_sha256": "d4fddae47f823b5c23986f6b2e8ce8ae7981821d0873e1869f3ac7d030821401",
+      "encoded_size": 2692,
+      "encoded_sha256": "e396d9a7851e12a9ea911b2c2c138e5b03e578cafcf32875aa034ccaceee09d0",
+      "frame_count": 41,
+      "decoded_size_from_frames": 1310787,
+      "encoder_status": "pass"
+    },
+    {
+      "name": "long-distance-repeat",
+      "raw_size": 1441921,
+      "raw_sha256": "56b3098e88906feb73fe4f1b0c66d74357f6216bb786350d7a650a1bf2526be8",
+      "encoded_size": 198586,
+      "encoded_sha256": "3d5d46891975bee7c9d09cd94f92d32c007317d505c311475aa0f91c4ff6461f",
+      "frame_count": 45,
+      "decoded_size_from_frames": 1441921,
+      "encoder_status": "pass"
+    },
+    {
+      "name": "dense-e8",
+      "raw_size": 1245213,
+      "raw_sha256": "e1f82d5ede9ef4a46374680a89b723a9d8d7be82f6aadabeef5e444f67c2a859",
+      "encoded_size": 181872,
+      "encoded_sha256": "0f34714922a396022ac160e0449b9652da895aa4a4c740ca8e1f8e2737e9bc25",
+      "frame_count": 39,
+      "decoded_size_from_frames": 1245213,
+      "encoder_status": "pass"
+    }
+  ]
+}

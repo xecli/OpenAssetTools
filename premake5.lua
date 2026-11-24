@@ -211,6 +211,7 @@ include "test/SystemTests.lua"
 include "test/UnlinkingTests.lua"
 include "test/ZoneCodeGeneratorLibTests.lua"
 include "test/ZoneCommonTests.lua"
+include "test/ZoneLoadingTests.lua"
 
 -- Tests group: Unit test and other tests projects
 group "Tests"
@@ -227,4 +228,5 @@ group "Tests"
     UnlinkingTests:project()
     ZoneCodeGeneratorLibTests:project()
     ZoneCommonTests:project()
+    ZoneLoadingTests:project()
 group ""
