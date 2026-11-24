@@ -6,6 +6,7 @@ function ObjWriting:include(includes)
 		ObjImage:include(includes)
 		ObjLoading:include(includes)
 		ZoneCommon:include(includes)
+		lzx:include(includes)
 		includedirs {
 			path.join(ProjectFolder(), "ObjWriting")
 		}
@@ -22,6 +23,7 @@ function ObjWriting:link(links)
 	links:linkto(minizip)
 	links:linkto(libtomcrypt)
 	links:linkto(lz4)
+	links:linkto(lzx)
 end
 
 function ObjWriting:use()

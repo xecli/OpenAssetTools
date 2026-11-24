@@ -3,6 +3,7 @@
 #include "Game/IW3/ObjWriterIW3.h"
 #include "Game/IW4/ObjWriterIW4.h"
 #include "Game/IW5/ObjWriterIW5.h"
+#include "Game/IW5Xenon/ObjWriterIW5Xenon.h"
 #include "Game/QOS/ObjWriterQOS.h"
 #include "Game/T4/ObjWriterT4.h"
 #include "Game/T5/ObjWriterT5.h"
@@ -46,6 +47,7 @@ IObjWriter* IObjWriter::GetObjWriterForGame(GameId game)
         new IW3::ObjWriter(),
         new IW4::ObjWriter(),
         new IW5::ObjWriter(),
+        new IW5Xenon::ObjWriter(),
         new QOS::ObjWriter(),
         new T4::ObjWriter(),
         new T5::ObjWriter(),

@@ -3,6 +3,7 @@
 #include "Game/IW3/XModel/XModelToCommonConverterIW3.h"
 #include "Game/IW4/XModel/XModelToCommonConverterIW4.h"
 #include "Game/IW5/XModel/XModelToCommonConverterIW5.h"
+#include "Game/IW5Xenon/XModel/XModelToCommonConverterIW5Xenon.h"
 #include "Game/QOS/XModel/XModelToCommonConverterQOS.h"
 #include "Game/T4/XModel/XModelToCommonConverterT4.h"
 #include "Game/T5/XModel/XModelToCommonConverterT5.h"
@@ -18,6 +19,7 @@ namespace xmodel
             new ToCommonConverterIW3(),
             new ToCommonConverterIW4(),
             new ToCommonConverterIW5(),
+            new ToCommonConverterIW5Xenon(),
             new ToCommonConverterQOS(),
             new ToCommonConverterT4(),
             new ToCommonConverterT5(),
