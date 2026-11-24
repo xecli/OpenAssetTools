@@ -374,18 +374,16 @@ namespace
 
                 PathGameContext gameContext(paths, projectName, zoneDefinition->m_game);
 
-                if (!zoneDefinition->m_assets.empty())
-                {
-                    if (!BuildFastFile(paths, projectName, targetName, *zoneDefinition))
-                        return false;
+                // A definition without assets gives an empty fastfile, as games ship them (patch zones without changes).
+                if (!BuildFastFile(paths, projectName, targetName, *zoneDefinition))
+                    return false;
 
-                    for (const auto& referencedTarget : zoneDefinition->m_targets_to_build)
+                for (const auto& referencedTarget : zoneDefinition->m_targets_to_build)
+                {
+                    if (alreadyBuiltTargets.find(referencedTarget) == alreadyBuiltTargets.end())
                     {
-                        if (alreadyBuiltTargets.find(referencedTarget) == alreadyBuiltTargets.end())
-                        {
-                            targetsToBuild.emplace_back(referencedTarget);
-                            con::info("Building referenced target \"{}\"", referencedTarget);
-                        }
+                        targetsToBuild.emplace_back(referencedTarget);
+                        con::info("Building referenced target \"{}\"", referencedTarget);
                     }
                 }
             }
