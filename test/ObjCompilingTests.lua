@@ -51,6 +51,7 @@ function ObjCompilingTests:project()
 		ObjLoading:include(includes)
 		ObjCompiling:include(includes)
 		catch2:include(includes)
+		stb:include(includes)
 
 		links:linkto(ObjCommonTestUtils)
 		links:linkto(ParserTestUtils)
