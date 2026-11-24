@@ -18,7 +18,8 @@ AbstractMenuConverter::AbstractMenuConverter(const bool disableOptimizations, IS
 void AbstractMenuConverter::PrintConversionExceptionDetails(const MenuConversionException& e)
 {
     con::error("ERROR while converting menu:");
-    con::error("  Menu: {}", e.m_menu->m_name);
+    if (e.m_menu)
+        con::error("  Menu: {}", e.m_menu->m_name);
 
     if (e.m_item)
     {

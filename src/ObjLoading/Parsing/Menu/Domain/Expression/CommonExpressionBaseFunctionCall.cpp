@@ -2,6 +2,18 @@
 
 using namespace menu;
 
+namespace
+{
+    bool GroupAfterEquals(const bool hasGroup, const ISimpleExpression* group, const bool otherHasGroup, const ISimpleExpression* otherGroup)
+    {
+        if (hasGroup != otherHasGroup)
+            return false;
+        if (!group || !otherGroup)
+            return group == otherGroup;
+        return group->Equals(otherGroup);
+    }
+} // namespace
+
 CommonExpressionBaseFunctionCall::CommonExpressionBaseFunctionCall(std::string functionName, size_t functionIndex)
     : m_function_name(std::move(functionName)),
       m_function_index(functionIndex)
@@ -13,7 +25,8 @@ bool CommonExpressionBaseFunctionCall::Equals(const ISimpleExpression* other) co
     const auto otherFunctionCall = dynamic_cast<const CommonExpressionBaseFunctionCall*>(other);
 
     if (!otherFunctionCall || m_function_name != otherFunctionCall->m_function_name || m_function_index != otherFunctionCall->m_function_index
-        || m_args.size() != otherFunctionCall->m_args.size())
+        || m_args.size() != otherFunctionCall->m_args.size()
+        || !GroupAfterEquals(m_has_group_after, m_group_after.get(), otherFunctionCall->m_has_group_after, otherFunctionCall->m_group_after.get()))
     {
         return false;
     }

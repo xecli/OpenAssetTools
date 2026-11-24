@@ -1,5 +1,7 @@
 #include "MenuMatcherScriptInt.h"
 
+#include <cstdlib>
+
 MenuMatcherScriptInt::MenuMatcherScriptInt() = default;
 
 MatcherResult<SimpleParserValue> MenuMatcherScriptInt::CanMatch(ILexer<SimpleParserValue>* lexer, const unsigned tokenOffset)

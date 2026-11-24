@@ -21,6 +21,7 @@ namespace menu
 
         void IncludeZoneState(const MenuAssetZoneState& zoneState);
         void SetPermissiveMode(bool usePermissiveMode);
+        void SetStoredStatementForm(bool storedStatementForm);
 
         std::unique_ptr<ParsingResult> ReadMenuFile();
 
@@ -40,5 +41,6 @@ namespace menu
 
         const MenuAssetZoneState* m_zone_state;
         bool m_permissive_mode;
+        bool m_stored_statement_form = false;
     };
 } // namespace menu

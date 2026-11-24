@@ -1,5 +1,7 @@
 #include "AbstractDirectiveStreamProxy.h"
 
+#include <cstdlib>
+
 TokenPos AbstractDirectiveStreamProxy::CreatePos(const ParserLine& line, const size_t position)
 {
     return TokenPos(*line.m_filename, line.m_line_number, static_cast<int>(position + 1));

@@ -45,6 +45,11 @@ public:
 protected:
     virtual std::unique_ptr<matcher_t> ParseOperandExtension(const supplier_t* labelSupplier) const;
     virtual std::unique_ptr<ISimpleExpression> ProcessOperandExtension(SequenceResult<SimpleParserValue>& result) const;
+    // What may follow an expression written in parentheses (nothing by default), and the expression it gives; the default
+    // keeps only the content of the parentheses.
+    virtual std::unique_ptr<matcher_t> ParseParenthesisSuffix(const supplier_t* labelSupplier) const;
+    virtual std::unique_ptr<ISimpleExpression> ProcessParenthesizedExpression(std::unique_ptr<ISimpleExpression> expression,
+                                                                              SequenceResult<SimpleParserValue>& result) const;
 
     [[nodiscard]] virtual std::vector<const SimpleExpressionUnaryOperationType*> EnabledUnaryOperations() const;
     [[nodiscard]] virtual std::vector<const SimpleExpressionBinaryOperationType*> EnabledBinaryOperations() const;

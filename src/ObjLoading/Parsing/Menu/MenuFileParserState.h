@@ -31,8 +31,12 @@ namespace menu
 
         const FeatureLevel m_feature_level;
         const bool m_permissive_mode;
+        // Keep the statement form of the text: explicit parentheses become groups, and a function argument may be a
+        // parenthesized list of arguments, as stored statements contain them.
+        bool m_stored_statement_form = false;
 
         std::vector<std::string> m_menus_to_load;
+        std::vector<size_t> m_menus_to_load_positions;
         std::vector<std::unique_ptr<CommonFunctionDef>> m_functions;
         std::vector<std::unique_ptr<CommonMenuDef>> m_menus;
 

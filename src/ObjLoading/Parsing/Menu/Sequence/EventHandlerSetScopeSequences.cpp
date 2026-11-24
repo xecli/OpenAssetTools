@@ -261,11 +261,63 @@ namespace
     protected:
         void ProcessMatch(MenuFileParserState* state, SequenceResult<SimpleParserValue>& result) const override
         {
-            if (!state->m_current_script_statement_terminated)
+            // Stored scripts keep their empty statements ("; ; ").
+            if (!state->m_current_script_statement_terminated || state->m_stored_statement_form)
             {
                 state->m_current_script << "; ";
                 state->m_current_script_statement_terminated = true;
             }
+        }
+    };
+
+    // "scriptBreak;" (stored statement form): the script so far is one event handler and the next script another one.
+    class SequenceScriptBreak final : public MenuFileParser::sequence_t
+    {
+    public:
+        SequenceScriptBreak()
+        {
+            const MenuMatcherFactory create(this);
+
+            AddMatchers({
+                create.KeywordIgnoreCase("scriptBreak"),
+                create.Char(';'),
+            });
+        }
+
+    protected:
+        void ProcessMatch(MenuFileParserState* state, SequenceResult<SimpleParserValue>& result) const override
+        {
+            auto remainingScript = state->m_current_script.str();
+            if (!remainingScript.empty())
+                state->m_current_nested_event_handler_set->m_elements.emplace_back(std::make_unique<CommonEventHandlerScript>(std::move(remainingScript)));
+            state->m_current_script.str(std::string());
+            state->m_current_script_statement_terminated = true;
+        }
+    };
+
+    // "emptyScript;" (stored statement form): an event handler with an empty script
+    class SequenceEmptyScript final : public MenuFileParser::sequence_t
+    {
+    public:
+        SequenceEmptyScript()
+        {
+            const MenuMatcherFactory create(this);
+
+            AddMatchers({
+                create.KeywordIgnoreCase("emptyScript"),
+                create.Char(';'),
+            });
+        }
+
+    protected:
+        void ProcessMatch(MenuFileParserState* state, SequenceResult<SimpleParserValue>& result) const override
+        {
+            auto remainingScript = state->m_current_script.str();
+            if (!remainingScript.empty())
+                state->m_current_nested_event_handler_set->m_elements.emplace_back(std::make_unique<CommonEventHandlerScript>(std::move(remainingScript)));
+            state->m_current_script.str(std::string());
+            state->m_current_script_statement_terminated = true;
+            state->m_current_nested_event_handler_set->m_elements.emplace_back(std::make_unique<CommonEventHandlerScript>(std::string()));
         }
     };
 
@@ -274,9 +326,26 @@ namespace
         static constexpr auto CAPTURE_SCRIPT_TOKEN = 1;
 
     public:
-        SequenceSkipScriptToken()
+        explicit SequenceSkipScriptToken(const bool storedForm = false)
         {
             const ScriptMatcherFactory create(this);
+
+            // Stored scripts keep each token as written: a number stays unquoted and a sign stays its own token.
+            if (storedForm)
+            {
+                AddMatchers({
+                    create
+                        .Or({
+                            create.Type(SimpleParserValueType::INTEGER),
+                            create.Type(SimpleParserValueType::FLOATING_POINT),
+                            create.String(),
+                            create.Identifier(),
+                            create.Type(SimpleParserValueType::CHARACTER),
+                        })
+                        .Capture(CAPTURE_SCRIPT_TOKEN),
+                });
+                return;
+            }
 
             AddMatchers({
                 create
@@ -301,12 +370,19 @@ namespace
                 state->m_current_script << "\"" << capture.StringValue() << "\" ";
                 break;
 
+            // Stored scripts quote only the tokens that are quoted in the text.
             case SimpleParserValueType::IDENTIFIER:
-                state->m_current_script << "\"" << capture.IdentifierValue() << "\" ";
+                if (state->m_stored_statement_form)
+                    state->m_current_script << capture.IdentifierValue() << " ";
+                else
+                    state->m_current_script << "\"" << capture.IdentifierValue() << "\" ";
                 break;
 
             case SimpleParserValueType::INTEGER:
-                state->m_current_script << "\"" << capture.IntegerValue() << "\" ";
+                if (state->m_stored_statement_form)
+                    state->m_current_script << capture.IntegerValue() << " ";
+                else
+                    state->m_current_script << "\"" << capture.IntegerValue() << "\" ";
                 break;
 
             case SimpleParserValueType::CHARACTER:
@@ -314,7 +390,10 @@ namespace
                 break;
 
             case SimpleParserValueType::FLOATING_POINT:
-                state->m_current_script << "\"" << capture.FloatingPointValue() << "\" ";
+                if (state->m_stored_statement_form)
+                    state->m_current_script << capture.FloatingPointValue() << " ";
+                else
+                    state->m_current_script << "\"" << capture.FloatingPointValue() << "\" ";
                 break;
 
             default:
@@ -377,7 +456,10 @@ namespace
 
                 if (capture.m_type == SimpleParserValueType::IDENTIFIER)
                 {
-                    state->m_current_script << "\"" << capture.IdentifierValue() << "\" ";
+                    if (state->m_stored_statement_form)
+                        state->m_current_script << capture.IdentifierValue() << " ";
+                    else
+                        state->m_current_script << "\"" << capture.IdentifierValue() << "\" ";
                 }
                 else if (capture.m_type == SimpleParserValueType::STRING)
                 {
@@ -644,7 +726,9 @@ namespace
         {
             state->m_current_script << "\"" << ScriptKeywordForType(type) << "\" \"" << varName << "\" \"";
             const auto staticValue = expression->EvaluateStatic();
-            CheckStaticValueType(pos, type, staticValue);
+            // Permissive mode keeps a value of another type as written (stock IW5 menus contain setLocalVarInt ui_centerPopup "false")
+            if (!state->m_permissive_mode)
+                CheckStaticValueType(pos, type, staticValue);
             EmitStaticValue(state, staticValue);
             state->m_current_script << "\" ; ";
         }
@@ -695,7 +779,8 @@ namespace
 
             if (expression)
             {
-                if (expression->IsStatic())
+                // In the stored statement form a set local var is an event with its statement, as stored, even with a constant value.
+                if (expression->IsStatic() && !state->m_stored_statement_form)
                     EmitStaticSetLocalVar(state, varNameToken.GetPos(), typeTag, varName, std::move(expression));
                 else
                     EmitDynamicSetLocalVar(state, typeTag, varName, std::move(expression));
@@ -925,7 +1010,7 @@ EventHandlerSetScopeSequences::EventHandlerSetScopeSequences(std::vector<std::un
 {
 }
 
-void EventHandlerSetScopeSequences::AddSequences(const FeatureLevel featureLevel, const bool permissive) const
+void EventHandlerSetScopeSequences::AddSequences(const FeatureLevel featureLevel, const bool permissive, const bool storedForm) const
 {
     AddSequence(std::make_unique<SequenceSkipEmptyStatements>());
 
@@ -942,7 +1027,7 @@ void EventHandlerSetScopeSequences::AddSequences(const FeatureLevel featureLevel
     // Creating factory with no label supplier. Cannot use labels with it.
     const ScriptMatcherFactory create(nullptr);
 
-    if (!permissive)
+    if (!permissive && !storedForm)
     {
         AddSequence(SequenceGenericScriptStatement::Create({
             create.ScriptKeyword("fadeIn"),
@@ -1956,8 +2041,14 @@ void EventHandlerSetScopeSequences::AddSequences(const FeatureLevel featureLevel
     AddSequence(std::make_unique<SequenceElse>());
     AddSequence(std::make_unique<SequenceCloseBlock>());
 
-    if (permissive)
+    if (storedForm)
     {
-        AddSequence(std::make_unique<SequenceSkipScriptToken>());
+        AddSequence(std::make_unique<SequenceScriptBreak>());
+        AddSequence(std::make_unique<SequenceEmptyScript>());
+    }
+
+    if (permissive || storedForm)
+    {
+        AddSequence(std::make_unique<SequenceSkipScriptToken>(storedForm));
     }
 }

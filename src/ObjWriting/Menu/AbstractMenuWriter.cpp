@@ -6,6 +6,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
+#include <format>
+#include <limits>
 #include <sstream>
 
 namespace
@@ -144,6 +147,38 @@ namespace menu
         return result;
     }
 
+    std::vector<AbstractBaseWriter::ScriptToken> AbstractBaseWriter::CreateStoredScriptTokenList(const char* script)
+    {
+        std::istringstream stringStream(EscapeStringNewLines(script));
+        ParserSingleInputStream inputStream(stringStream, "MenuScript");
+
+        SimpleLexer::Config lexerConfig;
+        lexerConfig.m_emit_new_line_tokens = false;
+        lexerConfig.m_read_strings = true;
+        lexerConfig.m_string_escape_sequences = true;
+        lexerConfig.m_read_integer_numbers = false;
+        lexerConfig.m_read_floating_point_numbers = false;
+        SimpleLexer lexer(&inputStream, std::move(lexerConfig));
+
+        std::vector<ScriptToken> result;
+        while (true)
+        {
+            const auto& token = lexer.GetToken(0);
+            if (token.m_type == SimpleParserValueType::IDENTIFIER)
+                result.emplace_back(ScriptToken{.m_text = token.IdentifierValue(), .m_quoted = false});
+            else if (token.m_type == SimpleParserValueType::STRING)
+                result.emplace_back(ScriptToken{.m_text = token.StringValue(), .m_quoted = true});
+            else if (token.m_type == SimpleParserValueType::CHARACTER)
+                result.emplace_back(ScriptToken{.m_text = std::string(1, token.CharacterValue()), .m_quoted = false});
+            else
+                break;
+
+            lexer.PopTokens(1);
+        }
+
+        return result;
+    }
+
     bool AbstractBaseWriter::DoesTokenNeedQuotationMarks(const std::string& token)
     {
         if (token.empty())
@@ -198,6 +233,10 @@ namespace menu
             case '"':
                 m_stream << "\\\"";
                 break;
+            // The menu parser reads a backslash as the start of an escape sequence.
+            case '\\':
+                m_stream << "\\\\";
+                break;
             default:
                 m_stream << c;
                 break;
@@ -210,6 +249,21 @@ namespace menu
     const std::string& AbstractBaseWriter::BoolValue(const bool value)
     {
         return value ? BOOL_VALUE_TRUE : BOOL_VALUE_FALSE;
+    }
+
+    std::string AbstractBaseWriter::FloatValue(const float value)
+    {
+        // The shortest plain decimal that reads back as the same float: the menu parser reads numbers as doubles and
+        // converts them to float, so a value written with fewer digits would change on the way back.
+        for (auto precision = 0; precision <= std::numeric_limits<float>::max_digits10 + 40; precision++)
+        {
+            auto text = std::format("{:.{}f}", value, precision);
+            const auto readBack = static_cast<float>(std::strtod(text.c_str(), nullptr));
+            if (std::memcmp(&readBack, &value, sizeof(value)) == 0)
+                return text;
+        }
+
+        return std::format("{}", value);
     }
 
     void AbstractBaseWriter::WriteKey(const std::string& keyName) const
@@ -270,27 +324,23 @@ namespace menu
 
     void AbstractBaseWriter::WriteFloatProperty(const std::string& propertyKey, const float propertyValue, const float defaultValue) const
     {
-        if (std::fabs(propertyValue - defaultValue) < std::numeric_limits<float>::epsilon())
+        if (std::memcmp(&propertyValue, &defaultValue, sizeof(float)) == 0)
             return;
 
         Indent();
         WriteKey(propertyKey);
-        m_stream << propertyValue << "\n";
+        m_stream << FloatValue(propertyValue) << "\n";
     }
 
     void AbstractBaseWriter::WriteColorProperty(const std::string& propertyKey, const float (&propertyValue)[4], const float (&defaultValue)[4]) const
     {
-        if (std::fabs(propertyValue[0] - defaultValue[0]) < std::numeric_limits<float>::epsilon()
-            && std::fabs(propertyValue[1] - defaultValue[1]) < std::numeric_limits<float>::epsilon()
-            && std::fabs(propertyValue[2] - defaultValue[2]) < std::numeric_limits<float>::epsilon()
-            && std::fabs(propertyValue[3] - defaultValue[3]) < std::numeric_limits<float>::epsilon())
-        {
+        if (std::memcmp(propertyValue, defaultValue, sizeof(propertyValue)) == 0)
             return;
-        }
 
         Indent();
         WriteKey(propertyKey);
-        m_stream << propertyValue[0] << " " << propertyValue[1] << " " << propertyValue[2] << " " << propertyValue[3] << "\n";
+        m_stream << FloatValue(propertyValue[0]) << " " << FloatValue(propertyValue[1]) << " " << FloatValue(propertyValue[2]) << " "
+                 << FloatValue(propertyValue[3]) << "\n";
     }
 
     void AbstractBaseWriter::WriteKeywordProperty(const std::string& propertyKey, const bool shouldWrite) const

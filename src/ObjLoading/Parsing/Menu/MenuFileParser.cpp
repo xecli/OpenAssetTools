@@ -55,8 +55,15 @@ void MenuFileParser::CreateSequenceCollections()
     FunctionScopeSequences functionPropertySequences(m_all_tests, m_function_scope_tests);
     functionPropertySequences.AddSequences(featureLevel, permissive);
 
+    // Stored scripts are kept token by token, as with permissive parsing.
     EventHandlerSetScopeSequences eventHandlerSetScopeSequences(m_all_tests, m_event_handler_set_scope_tests);
-    eventHandlerSetScopeSequences.AddSequences(featureLevel, permissive);
+    eventHandlerSetScopeSequences.AddSequences(featureLevel, permissive, m_state->m_stored_statement_form);
+}
+
+void MenuFileParser::SetStoredStatementForm(const bool storedStatementForm)
+{
+    m_state->m_stored_statement_form = storedStatementForm;
+    CreateSequenceCollections();
 }
 
 const std::vector<MenuFileParser::sequence_t*>& MenuFileParser::GetTestsForState()

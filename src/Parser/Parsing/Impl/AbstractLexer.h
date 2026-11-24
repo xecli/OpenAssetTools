@@ -7,6 +7,8 @@
 
 #include <cassert>
 #include <concepts>
+#include <cstdint>
+#include <cstdlib>
 #include <deque>
 #include <sstream>
 
@@ -339,7 +341,9 @@ protected:
         const auto& currentLine = CurrentLine();
         const auto* start = &currentLine.m_line.c_str()[m_current_line_offset - 1];
         char* end;
-        const auto integerValue = std::strtol(start, &end, 10);
+        // Read as 64 bits and keep the low 32, as on platforms where long has 64 bits: where it has 32 (Windows), strtol
+        // would clamp a value above INT_MAX (an unsigned 32-bit checksum written in decimal) to INT_MAX.
+        const auto integerValue = static_cast<int>(static_cast<std::uint32_t>(std::strtoll(start, &end, 10)));
         const auto numberLength = static_cast<unsigned>(end - start);
 
         if (numberLength == 0)

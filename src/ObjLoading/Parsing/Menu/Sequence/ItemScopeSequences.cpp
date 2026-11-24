@@ -20,6 +20,22 @@ using namespace menu;
 
 namespace
 {
+    // In the stored statement form the float expressions of an item are kept in the order of the text, with repeats,
+    // as stored items list them; otherwise each target holds the last expression written for it.
+    void SetFloatExpression(const MenuFileParserState* state,
+                            const char* target,
+                            std::unique_ptr<ISimpleExpression>& field,
+                            std::unique_ptr<ISimpleExpression> value)
+    {
+        if (state->m_stored_statement_form)
+            state->m_current_item->m_float_expressions_in_order.emplace_back(target, std::move(value));
+        else
+            field = std::move(value);
+    }
+} // namespace
+
+namespace
+{
     constexpr auto ITEM_TYPE_OWNERDRAW = 8;
 
     class ItemScopeOperations
@@ -271,6 +287,47 @@ namespace
         }
     };
 
+    // editField <minVal> <maxVal> <stepVal> <range> <maxChars> <maxCharsGotoNext> <maxPaintChars> <paintOffset>: every value
+    // of an item's edit field, as the stored statement form writes it
+    class SequenceEditField final : public MenuFileParser::sequence_t
+    {
+    public:
+        SequenceEditField()
+        {
+            const MenuMatcherFactory create(this);
+
+            AddLabeledMatchers(MenuExpressionMatchers().Expression(this), MenuExpressionMatchers::LABEL_EXPRESSION);
+            AddMatchers({
+                create.KeywordIgnoreCase("editField").Capture(1),
+                create.NumericExpression(),
+                create.NumericExpression(),
+                create.NumericExpression(),
+                create.NumericExpression(),
+                create.IntExpression(),
+                create.IntExpression(),
+                create.IntExpression(),
+                create.IntExpression(),
+            });
+        }
+
+    protected:
+        void ProcessMatch(MenuFileParserState* state, SequenceResult<SimpleParserValue>& result) const override
+        {
+            assert(state->m_current_item);
+
+            ItemScopeOperations::EnsureHasEditFieldFeatures(*state->m_current_item, state->m_feature_level, result.NextCapture(1).GetPos());
+            auto& editField = *state->m_current_item->m_edit_field_features;
+            editField.m_min_val = MenuMatcherFactory::TokenNumericExpressionValue(state, result);
+            editField.m_max_val = MenuMatcherFactory::TokenNumericExpressionValue(state, result);
+            editField.m_def_val = MenuMatcherFactory::TokenNumericExpressionValue(state, result);
+            editField.m_range = MenuMatcherFactory::TokenNumericExpressionValue(state, result);
+            editField.m_max_chars = MenuMatcherFactory::TokenIntExpressionValue(state, result);
+            editField.m_max_chars_goto_next = MenuMatcherFactory::TokenIntExpressionValue(state, result) != 0;
+            editField.m_max_paint_chars = MenuMatcherFactory::TokenIntExpressionValue(state, result);
+            editField.m_paint_offset = MenuMatcherFactory::TokenIntExpressionValue(state, result);
+        }
+    };
+
     class SequenceDecodeEffect final : public MenuFileParser::sequence_t
     {
     public:
@@ -292,6 +349,7 @@ namespace
         {
             assert(state->m_current_item);
 
+            state->m_current_item->m_decode_effect = true;
             state->m_current_item->m_fx_letter_time = MenuMatcherFactory::TokenIntExpressionValue(state, result);
             state->m_current_item->m_fx_decay_start_time = MenuMatcherFactory::TokenIntExpressionValue(state, result);
             state->m_current_item->m_fx_decay_duration = MenuMatcherFactory::TokenIntExpressionValue(state, result);
@@ -315,14 +373,30 @@ namespace
         {
             const MenuMatcherFactory create(this);
 
+            // A value is text, a number or (as stored dvar tests contain them) a parenthesis or a comma.
+            const auto value = [&create]
+            {
+                auto matcher = create.Or({
+                    create.Type(SimpleParserValueType::STRING),
+                    create.Type(SimpleParserValueType::IDENTIFIER),
+                    create.Type(SimpleParserValueType::INTEGER),
+                    create.Type(SimpleParserValueType::FLOATING_POINT),
+                    create.Char('('),
+                    create.Char(')'),
+                    create.Char(','),
+                });
+                matcher.Capture(CAPTURE_VALUE);
+                return matcher;
+            };
+
             AddMatchers({
                 create.KeywordIgnoreCase(std::move(keyName)).Capture(CAPTURE_FIRST_TOKEN),
                 create.Char('{'),
                 create.Optional(create.And({
-                    create.TextOrNumeric().Capture(CAPTURE_VALUE),
+                    value(),
                     create.OptionalLoop(create.And({
                         create.Char(';'),
-                        create.TextOrNumeric().Capture(CAPTURE_VALUE),
+                        value(),
                     })),
                 })),
                 create.Char('}'),
@@ -335,10 +409,29 @@ namespace
             if (!m_set_callback)
                 return;
 
+            // In the stored statement form each value keeps its quoting (it is the stored text of the token).
             std::vector<std::string> values;
             while (result.HasNextCapture(CAPTURE_VALUE))
             {
-                values.emplace_back(MenuMatcherFactory::TokenTextValue(result.NextCapture(CAPTURE_VALUE)));
+                const auto& token = result.NextCapture(CAPTURE_VALUE);
+                switch (token.m_type)
+                {
+                case SimpleParserValueType::STRING:
+                    values.emplace_back(state->m_stored_statement_form ? std::format("\"{}\"", token.StringValue()) : token.StringValue());
+                    break;
+                case SimpleParserValueType::IDENTIFIER:
+                    values.emplace_back(token.IdentifierValue());
+                    break;
+                case SimpleParserValueType::INTEGER:
+                    values.emplace_back(std::to_string(token.IntegerValue()));
+                    break;
+                case SimpleParserValueType::FLOATING_POINT:
+                    values.emplace_back(std::format("{:g}", token.FloatingPointValue()));
+                    break;
+                default:
+                    values.emplace_back(1, token.CharacterValue());
+                    break;
+                }
             }
 
             m_set_callback(state, result.NextCapture(CAPTURE_FIRST_TOKEN).GetPos(), std::move(values));
@@ -598,6 +691,7 @@ namespace
             state->m_current_event_handler_set = newEventHandlerSet.get();
             state->m_current_nested_event_handler_set = newEventHandlerSet.get();
             state->m_current_item->m_key_handlers.emplace(key, std::move(newEventHandlerSet));
+            state->m_current_item->m_key_handler_order.emplace_back(key);
         }
     };
 
@@ -632,6 +726,7 @@ namespace
             state->m_current_event_handler_set = newEventHandlerSet.get();
             state->m_current_nested_event_handler_set = newEventHandlerSet.get();
             state->m_current_item->m_key_handlers.emplace(keyValue, std::move(newEventHandlerSet));
+            state->m_current_item->m_key_handler_order.emplace_back(keyValue);
         }
     };
 } // namespace
@@ -776,6 +871,7 @@ void ItemScopeSequences::AddSequences(const FeatureLevel featureLevel, const boo
                                                                [](const MenuFileParserState* state, const TokenPos&, const CommonColor& value)
                                                                {
                                                                    state->m_current_item->m_fore_color = value;
+                                                                   state->m_current_item->m_fore_color_set = true;
                                                                }));
     AddSequence(std::make_unique<GenericColorPropertySequence>("bordercolor",
                                                                [](const MenuFileParserState* state, const TokenPos&, const CommonColor& value)
@@ -868,6 +964,23 @@ void ItemScopeSequences::AddSequences(const FeatureLevel featureLevel, const boo
                                                              {
                                                                  state->m_current_item->m_owner_draw_flags |= value;
                                                              }));
+    AddSequence(std::make_unique<GenericIntPropertySequence>("dataType",
+                                                             [](const MenuFileParserState* state, const TokenPos&, const int value)
+                                                             {
+                                                                 state->m_current_item->m_data_type = value;
+                                                             }));
+    // Window static flags that have no keyword of their own (written in the stored statement form)
+    AddSequence(std::make_unique<GenericIntPropertySequence>("staticFlags",
+                                                             [](const MenuFileParserState* state, const TokenPos&, const int value)
+                                                             {
+                                                                 state->m_current_item->m_static_flags |= static_cast<unsigned>(value);
+                                                             }));
+    // The stored word of an item type without type data (written in the stored statement form)
+    AddSequence(std::make_unique<GenericIntPropertySequence>("storedTypeData",
+                                                             [](const MenuFileParserState* state, const TokenPos&, const int value)
+                                                             {
+                                                                 state->m_current_item->m_stored_type_data = static_cast<unsigned>(value);
+                                                             }));
     AddSequence(std::make_unique<SequenceMultiTokenBlock>("enableDvar",
                                                           [](const MenuFileParserState* state, const TokenPos&, std::vector<std::string> value)
                                                           {
@@ -937,134 +1050,134 @@ void ItemScopeSequences::AddSequences(const FeatureLevel featureLevel, const boo
                                                         [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
                                                         {
                                                             MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
-                                                            state->m_current_item->m_rect_x_exp = std::move(value);
+                                                            SetFloatExpression(state, "rect X", state->m_current_item->m_rect_x_exp, std::move(value));
                                                         }));
     AddSequence(
         GenericExpressionPropertySequence::WithKeywords({"exp", "rect", "Y"},
                                                         [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
                                                         {
                                                             MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
-                                                            state->m_current_item->m_rect_y_exp = std::move(value);
+                                                            SetFloatExpression(state, "rect Y", state->m_current_item->m_rect_y_exp, std::move(value));
                                                         }));
     AddSequence(
         GenericExpressionPropertySequence::WithKeywords({"exp", "rect", "W"},
                                                         [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
                                                         {
                                                             MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
-                                                            state->m_current_item->m_rect_w_exp = std::move(value);
+                                                            SetFloatExpression(state, "rect W", state->m_current_item->m_rect_w_exp, std::move(value));
                                                         }));
     AddSequence(
         GenericExpressionPropertySequence::WithKeywords({"exp", "rect", "H"},
                                                         [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
                                                         {
                                                             MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
-                                                            state->m_current_item->m_rect_h_exp = std::move(value);
+                                                            SetFloatExpression(state, "rect H", state->m_current_item->m_rect_h_exp, std::move(value));
                                                         }));
-    AddSequence(
-        GenericExpressionPropertySequence::WithKeywords({"exp", "forecolor", "R"},
-                                                        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
-                                                        {
-                                                            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
-                                                            state->m_current_item->m_forecolor_expressions.m_r_exp = std::move(value);
-                                                        }));
-    AddSequence(
-        GenericExpressionPropertySequence::WithKeywords({"exp", "forecolor", "G"},
-                                                        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
-                                                        {
-                                                            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
-                                                            state->m_current_item->m_forecolor_expressions.m_g_exp = std::move(value);
-                                                        }));
-    AddSequence(
-        GenericExpressionPropertySequence::WithKeywords({"exp", "forecolor", "B"},
-                                                        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
-                                                        {
-                                                            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
-                                                            state->m_current_item->m_forecolor_expressions.m_b_exp = std::move(value);
-                                                        }));
-    AddSequence(
-        GenericExpressionPropertySequence::WithKeywords({"exp", "forecolor", "A"},
-                                                        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
-                                                        {
-                                                            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
-                                                            state->m_current_item->m_forecolor_expressions.m_a_exp = std::move(value);
-                                                        }));
-    AddSequence(
-        GenericExpressionPropertySequence::WithKeywords({"exp", "forecolor", "RGB"},
-                                                        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
-                                                        {
-                                                            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
-                                                            state->m_current_item->m_forecolor_expressions.m_rgb_exp = std::move(value);
-                                                        }));
-    AddSequence(
-        GenericExpressionPropertySequence::WithKeywords({"exp", "glowcolor", "R"},
-                                                        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
-                                                        {
-                                                            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
-                                                            state->m_current_item->m_glowcolor_expressions.m_r_exp = std::move(value);
-                                                        }));
-    AddSequence(
-        GenericExpressionPropertySequence::WithKeywords({"exp", "glowcolor", "G"},
-                                                        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
-                                                        {
-                                                            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
-                                                            state->m_current_item->m_glowcolor_expressions.m_g_exp = std::move(value);
-                                                        }));
-    AddSequence(
-        GenericExpressionPropertySequence::WithKeywords({"exp", "glowcolor", "B"},
-                                                        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
-                                                        {
-                                                            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
-                                                            state->m_current_item->m_glowcolor_expressions.m_b_exp = std::move(value);
-                                                        }));
-    AddSequence(
-        GenericExpressionPropertySequence::WithKeywords({"exp", "glowcolor", "A"},
-                                                        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
-                                                        {
-                                                            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
-                                                            state->m_current_item->m_glowcolor_expressions.m_a_exp = std::move(value);
-                                                        }));
-    AddSequence(
-        GenericExpressionPropertySequence::WithKeywords({"exp", "glowcolor", "RGB"},
-                                                        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
-                                                        {
-                                                            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
-                                                            state->m_current_item->m_glowcolor_expressions.m_rgb_exp = std::move(value);
-                                                        }));
-    AddSequence(
-        GenericExpressionPropertySequence::WithKeywords({"exp", "backcolor", "R"},
-                                                        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
-                                                        {
-                                                            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
-                                                            state->m_current_item->m_backcolor_expressions.m_r_exp = std::move(value);
-                                                        }));
-    AddSequence(
-        GenericExpressionPropertySequence::WithKeywords({"exp", "backcolor", "G"},
-                                                        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
-                                                        {
-                                                            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
-                                                            state->m_current_item->m_backcolor_expressions.m_g_exp = std::move(value);
-                                                        }));
-    AddSequence(
-        GenericExpressionPropertySequence::WithKeywords({"exp", "backcolor", "B"},
-                                                        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
-                                                        {
-                                                            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
-                                                            state->m_current_item->m_backcolor_expressions.m_b_exp = std::move(value);
-                                                        }));
-    AddSequence(
-        GenericExpressionPropertySequence::WithKeywords({"exp", "backcolor", "A"},
-                                                        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
-                                                        {
-                                                            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
-                                                            state->m_current_item->m_backcolor_expressions.m_a_exp = std::move(value);
-                                                        }));
-    AddSequence(
-        GenericExpressionPropertySequence::WithKeywords({"exp", "backcolor", "RGB"},
-                                                        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
-                                                        {
-                                                            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
-                                                            state->m_current_item->m_backcolor_expressions.m_rgb_exp = std::move(value);
-                                                        }));
+    AddSequence(GenericExpressionPropertySequence::WithKeywords(
+        {"exp", "forecolor", "R"},
+        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
+        {
+            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
+            SetFloatExpression(state, "forecolor R", state->m_current_item->m_forecolor_expressions.m_r_exp, std::move(value));
+        }));
+    AddSequence(GenericExpressionPropertySequence::WithKeywords(
+        {"exp", "forecolor", "G"},
+        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
+        {
+            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
+            SetFloatExpression(state, "forecolor G", state->m_current_item->m_forecolor_expressions.m_g_exp, std::move(value));
+        }));
+    AddSequence(GenericExpressionPropertySequence::WithKeywords(
+        {"exp", "forecolor", "B"},
+        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
+        {
+            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
+            SetFloatExpression(state, "forecolor B", state->m_current_item->m_forecolor_expressions.m_b_exp, std::move(value));
+        }));
+    AddSequence(GenericExpressionPropertySequence::WithKeywords(
+        {"exp", "forecolor", "A"},
+        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
+        {
+            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
+            SetFloatExpression(state, "forecolor A", state->m_current_item->m_forecolor_expressions.m_a_exp, std::move(value));
+        }));
+    AddSequence(GenericExpressionPropertySequence::WithKeywords(
+        {"exp", "forecolor", "RGB"},
+        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
+        {
+            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
+            SetFloatExpression(state, "forecolor RGB", state->m_current_item->m_forecolor_expressions.m_rgb_exp, std::move(value));
+        }));
+    AddSequence(GenericExpressionPropertySequence::WithKeywords(
+        {"exp", "glowcolor", "R"},
+        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
+        {
+            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
+            SetFloatExpression(state, "glowcolor R", state->m_current_item->m_glowcolor_expressions.m_r_exp, std::move(value));
+        }));
+    AddSequence(GenericExpressionPropertySequence::WithKeywords(
+        {"exp", "glowcolor", "G"},
+        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
+        {
+            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
+            SetFloatExpression(state, "glowcolor G", state->m_current_item->m_glowcolor_expressions.m_g_exp, std::move(value));
+        }));
+    AddSequence(GenericExpressionPropertySequence::WithKeywords(
+        {"exp", "glowcolor", "B"},
+        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
+        {
+            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
+            SetFloatExpression(state, "glowcolor B", state->m_current_item->m_glowcolor_expressions.m_b_exp, std::move(value));
+        }));
+    AddSequence(GenericExpressionPropertySequence::WithKeywords(
+        {"exp", "glowcolor", "A"},
+        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
+        {
+            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
+            SetFloatExpression(state, "glowcolor A", state->m_current_item->m_glowcolor_expressions.m_a_exp, std::move(value));
+        }));
+    AddSequence(GenericExpressionPropertySequence::WithKeywords(
+        {"exp", "glowcolor", "RGB"},
+        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
+        {
+            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
+            SetFloatExpression(state, "glowcolor RGB", state->m_current_item->m_glowcolor_expressions.m_rgb_exp, std::move(value));
+        }));
+    AddSequence(GenericExpressionPropertySequence::WithKeywords(
+        {"exp", "backcolor", "R"},
+        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
+        {
+            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
+            SetFloatExpression(state, "backcolor R", state->m_current_item->m_backcolor_expressions.m_r_exp, std::move(value));
+        }));
+    AddSequence(GenericExpressionPropertySequence::WithKeywords(
+        {"exp", "backcolor", "G"},
+        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
+        {
+            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
+            SetFloatExpression(state, "backcolor G", state->m_current_item->m_backcolor_expressions.m_g_exp, std::move(value));
+        }));
+    AddSequence(GenericExpressionPropertySequence::WithKeywords(
+        {"exp", "backcolor", "B"},
+        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
+        {
+            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
+            SetFloatExpression(state, "backcolor B", state->m_current_item->m_backcolor_expressions.m_b_exp, std::move(value));
+        }));
+    AddSequence(GenericExpressionPropertySequence::WithKeywords(
+        {"exp", "backcolor", "A"},
+        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
+        {
+            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
+            SetFloatExpression(state, "backcolor A", state->m_current_item->m_backcolor_expressions.m_a_exp, std::move(value));
+        }));
+    AddSequence(GenericExpressionPropertySequence::WithKeywords(
+        {"exp", "backcolor", "RGB"},
+        [](const MenuFileParserState* state, const TokenPos& pos, std::unique_ptr<ISimpleExpression> value)
+        {
+            MenuFileCommonOperations::EnsureIsNumericExpression(state, pos, *value);
+            SetFloatExpression(state, "backcolor RGB", state->m_current_item->m_backcolor_expressions.m_rgb_exp, std::move(value));
+        }));
 
     if (featureLevel == FeatureLevel::IW5)
     {
@@ -1197,6 +1310,7 @@ void ItemScopeSequences::AddSequences(const FeatureLevel featureLevel, const boo
                                                                         *state->m_current_item, state->m_feature_level, pos);
                                                                     state->m_current_item->m_edit_field_features->m_local_var = value;
                                                                 }));
+    AddSequence(std::make_unique<SequenceEditField>());
     AddSequence(std::make_unique<GenericIntPropertySequence>("maxChars",
                                                              [](const MenuFileParserState* state, const TokenPos& pos, const int value)
                                                              {

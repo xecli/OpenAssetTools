@@ -28,5 +28,6 @@ namespace menu
         MenuFileParser(SimpleLexer* lexer, FeatureLevel featureLevel, bool permissiveMode);
         MenuFileParser(SimpleLexer* lexer, FeatureLevel featureLevel, bool permissiveMode, const MenuAssetZoneState* zoneState);
         [[nodiscard]] MenuFileParserState* GetState() const;
+        void SetStoredStatementForm(bool storedStatementForm);
     };
 } // namespace menu

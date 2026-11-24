@@ -7,6 +7,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace menu
@@ -65,6 +66,9 @@ namespace menu
         int m_max_chars = 0;
         int m_max_paint_chars = 0;
         bool m_max_chars_goto_next = false;
+        // Set by "editField" (the stored statement form writes every value of a stored edit field)
+        double m_range = 0.0;
+        int m_paint_offset = 0;
     };
 
     class CommonItemFeaturesMultiValue
@@ -121,6 +125,12 @@ namespace menu
         int m_text_font = 0;
         CommonColor m_back_color;
         CommonColor m_fore_color = CommonColor(1.0, 1.0, 1.0, 1.0);
+        bool m_fore_color_set = false;
+        // Set by "dataType" where an item's data type is not its type
+        std::optional<int> m_data_type;
+        unsigned m_static_flags = 0;
+        // The stored word of an item type without type data (written in the stored statement form)
+        unsigned m_stored_type_data = 0;
         CommonColor m_border_color;
         CommonColor m_outline_color;
         CommonColor m_disable_color;
@@ -136,6 +146,7 @@ namespace menu
         std::vector<std::string> m_focus_dvar;
         int m_game_message_window_index = 0;
         int m_game_message_window_mode = 0;
+        bool m_decode_effect = false;
         int m_fx_letter_time = 0;
         int m_fx_decay_start_time = 0;
         int m_fx_decay_duration = 0;
@@ -152,6 +163,8 @@ namespace menu
         ColorExpressions m_forecolor_expressions;
         ColorExpressions m_glowcolor_expressions;
         ColorExpressions m_backcolor_expressions;
+        // Stored statement form: the float expressions in the order of the text, by target ("rect X", "forecolor RGB")
+        std::vector<std::pair<std::string, std::unique_ptr<ISimpleExpression>>> m_float_expressions_in_order;
         std::unique_ptr<CommonEventHandlerSet> m_on_focus;
         std::unique_ptr<CommonEventHandlerSet> m_has_focus;
         std::unique_ptr<CommonEventHandlerSet> m_on_leave_focus;
@@ -162,6 +175,8 @@ namespace menu
         std::unique_ptr<CommonEventHandlerSet> m_on_action;
         std::unique_ptr<CommonEventHandlerSet> m_on_accept;
         std::multimap<int, std::unique_ptr<CommonEventHandlerSet>> m_key_handlers;
+        // The keys of m_key_handlers in the order of the text (stored items keep that order)
+        std::vector<int> m_key_handler_order;
 
         std::unique_ptr<CommonItemFeaturesListBox> m_list_box_features;
         std::unique_ptr<CommonItemFeaturesEditField> m_edit_field_features;

@@ -85,7 +85,20 @@ std::unique_ptr<ISimpleExpression> SimpleExpressionMatchers::ProcessExpressionIn
     if (result.PeekAndRemoveIfTag(TAG_PARENTHESIS_END) != TAG_PARENTHESIS_END)
         throw ParsingException(TokenPos(), "Expected parenthesis end tag @ ExpressionInParenthesis");
 
-    return processedEvaluation;
+    return ProcessParenthesizedExpression(std::move(processedEvaluation), result);
+}
+
+std::unique_ptr<SimpleExpressionMatchers::matcher_t> SimpleExpressionMatchers::ParseParenthesisSuffix(const supplier_t* labelSupplier) const
+{
+    const SimpleMatcherFactory create(labelSupplier);
+
+    return create.True();
+}
+
+std::unique_ptr<ISimpleExpression> SimpleExpressionMatchers::ProcessParenthesizedExpression(std::unique_ptr<ISimpleExpression> expression,
+                                                                                            SequenceResult<SimpleParserValue>& result) const
+{
+    return expression;
 }
 
 std::unique_ptr<ISimpleExpression> SimpleExpressionMatchers::ProcessConditionalOperation(std::unique_ptr<ISimpleExpression> condition,
@@ -385,6 +398,7 @@ std::unique_ptr<SimpleExpressionMatchers::matcher_t> SimpleExpressionMatchers::E
                         create.Char('('),
                         create.Label(LABEL_EXPRESSION),
                         create.Char(')').Tag(TAG_PARENTHESIS_END),
+                        ParseParenthesisSuffix(labelSupplier),
                     })
                     .Tag(TAG_PARENTHESIS),
                 create.And({

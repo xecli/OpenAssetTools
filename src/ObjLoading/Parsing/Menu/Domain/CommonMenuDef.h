@@ -36,6 +36,8 @@ namespace menu
         double m_fade_amount = 0;
         double m_fade_in_amount = 0;
         double m_blur_radius = 0;
+        int m_priority = 0;
+        unsigned m_static_flags = 0;
         std::string m_allowed_binding;
         std::unique_ptr<ISimpleExpression> m_visible_expression;
         std::unique_ptr<ISimpleExpression> m_rect_x_exp;
@@ -51,6 +53,8 @@ namespace menu
         std::unique_ptr<CommonEventHandlerSet> m_on_esc;
         std::unique_ptr<CommonEventHandlerSet> m_on_focus_due_to_close;
         std::multimap<int, std::unique_ptr<CommonEventHandlerSet>> m_key_handlers;
+        // The keys of m_key_handlers in the order of the text (stored menus keep that order)
+        std::vector<int> m_key_handler_order;
 
         bool m_full_screen = false;
         bool m_screen_space = false;

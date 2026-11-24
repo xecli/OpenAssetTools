@@ -12,6 +12,7 @@
 #include "Parsing/Menu/Matcher/MenuExpressionMatchers.h"
 #include "Parsing/Menu/Matcher/MenuMatcherFactory.h"
 #include "Parsing/Menu/MenuFileCommonOperations.h"
+#include "Parsing/ParsingException.h"
 
 #include <sstream>
 
@@ -170,6 +171,7 @@ namespace
             state->m_current_event_handler_set = newEventHandlerSet.get();
             state->m_current_nested_event_handler_set = newEventHandlerSet.get();
             state->m_current_menu->m_key_handlers.emplace(std::make_pair(key, std::move(newEventHandlerSet)));
+            state->m_current_menu->m_key_handler_order.emplace_back(key);
         }
     };
 
@@ -204,6 +206,7 @@ namespace
             state->m_current_event_handler_set = newEventHandlerSet.get();
             state->m_current_nested_event_handler_set = newEventHandlerSet.get();
             state->m_current_menu->m_key_handlers.emplace(std::make_pair(keyValue, std::move(newEventHandlerSet)));
+            state->m_current_menu->m_key_handler_order.emplace_back(keyValue);
         }
     };
 } // namespace
@@ -473,6 +476,21 @@ void MenuScopeSequences::AddSequences(const FeatureLevel featureLevel, const boo
             {
                 return state->m_current_menu->m_on_focus_due_to_close;
             }));
+        // Window static flags that have no keyword of their own (written in the stored statement form)
+        AddSequence(std::make_unique<GenericIntPropertySequence>("staticFlags",
+                                                                 [](const MenuFileParserState* state, const TokenPos&, const int value)
+                                                                 {
+                                                                     state->m_current_menu->m_static_flags |= static_cast<unsigned>(value);
+                                                                 }));
+        // menuData_t::priority: Menus_Open keeps the open menu stack ordered by it, so a menu with a lower priority
+        // than the open menus goes under them.
+        AddSequence(std::make_unique<GenericIntPropertySequence>("priority",
+                                                                 [](const MenuFileParserState* state, const TokenPos& pos, const int value)
+                                                                 {
+                                                                     if (value < 0 || value > 255)
+                                                                         throw ParsingException(pos, "priority must be between 0 and 255");
+                                                                     state->m_current_menu->m_priority = value;
+                                                                 }));
     }
 
     AddSequence(std::make_unique<SequenceConsumeSemicolons>());

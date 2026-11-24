@@ -103,6 +103,7 @@ std::unique_ptr<ParsingResult> MenuFileReader::CreateParsingResult(MenuFileParse
     result->m_menus = std::move(state->m_menus);
     result->m_functions = std::move(state->m_functions);
     result->m_menus_to_load = std::move(state->m_menus_to_load);
+    result->m_menus_to_load_positions = std::move(state->m_menus_to_load_positions);
 
     return result;
 }
@@ -117,6 +118,11 @@ void MenuFileReader::SetPermissiveMode(const bool usePermissiveMode)
     m_permissive_mode = usePermissiveMode;
 }
 
+void MenuFileReader::SetStoredStatementForm(const bool storedStatementForm)
+{
+    m_stored_statement_form = storedStatementForm;
+}
+
 std::unique_ptr<ParsingResult> MenuFileReader::ReadMenuFile()
 {
     SimpleLexer::Config lexerConfig;
@@ -129,6 +135,8 @@ std::unique_ptr<ParsingResult> MenuFileReader::ReadMenuFile()
 
     const auto lexer = std::make_unique<SimpleLexer>(m_stream, std::move(lexerConfig));
     const auto parser = std::make_unique<MenuFileParser>(lexer.get(), m_feature_level, m_permissive_mode, m_zone_state);
+    if (m_stored_statement_form)
+        parser->SetStoredStatementForm(true);
 
     if (!parser->Parse())
     {

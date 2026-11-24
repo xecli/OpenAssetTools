@@ -17,8 +17,14 @@ namespace menu
     protected:
         std::unique_ptr<matcher_t> ParseOperandExtension(const supplier_t* labelSupplier) const override;
         std::unique_ptr<ISimpleExpression> ProcessOperandExtension(SequenceResult<SimpleParserValue>& result) const override;
+        std::unique_ptr<matcher_t> ParseParenthesisSuffix(const supplier_t* labelSupplier) const override;
+        std::unique_ptr<ISimpleExpression> ProcessParenthesizedExpression(std::unique_ptr<ISimpleExpression> expression,
+                                                                          SequenceResult<SimpleParserValue>& result) const override;
 
     private:
+        template<typename FunctionCall_t>
+        void ProcessGroupAfterCall(SequenceResult<SimpleParserValue>& result, const TokenPos& pos, FunctionCall_t& functionCall) const;
+
         const MenuFileParserState* m_state;
 
         static const std::unordered_map<std::string, size_t>& GetBaseFunctionMapForFeatureLevel(FeatureLevel featureLevel);

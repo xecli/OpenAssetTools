@@ -38,11 +38,21 @@ namespace menu
         void EndScope();
 
         static std::vector<std::string> CreateScriptTokenList(const char* script);
+
+        // A script token with whether the script quotes it, for writing a script so that it links back as stored.
+        struct ScriptToken
+        {
+            std::string m_text;
+            bool m_quoted;
+        };
+
+        static std::vector<ScriptToken> CreateStoredScriptTokenList(const char* script);
         static bool DoesTokenNeedQuotationMarks(const std::string& token);
 
         void WriteEscapedString(const std::string_view& str) const;
 
         static const std::string& BoolValue(bool value);
+        static std::string FloatValue(float value);
         void WriteKey(const std::string& keyName) const;
         void WriteStringProperty(const std::string& propertyKey, const std::string& propertyValue) const;
         void WriteStringProperty(const std::string& propertyKey, const char* propertyValue) const;
