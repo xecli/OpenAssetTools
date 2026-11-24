@@ -138,6 +138,7 @@ include "src/RawTemplater.lua"
 include "src/UnlinkerCli.lua"
 include "src/Unlinking.lua"
 include "src/Utils.lua"
+include "src/XenonImageConverter.lua"
 include "src/XMemCompress.lua"
 include "src/ZoneCode.lua"
 include "src/ZoneCodeGeneratorLib.lua"
@@ -185,6 +186,7 @@ group "Tools"
     LinkerCli:project()
     UnlinkerCli:project()
     ImageConverter:project()
+    XenonImageConverter:project()
 
     if _OPTIONS["modman"] then
         ModMan:project()
