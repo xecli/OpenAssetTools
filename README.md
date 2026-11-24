@@ -37,6 +37,8 @@ It can also load existing zones and reuse their assets from in-memory.
 Only [a subset of asset types](docs/SupportedAssetTypes.md) can be read from disk depending on the game.
 
 The **XenonImageConverter** tool turns PNG and DDS files into IW5 Xbox 360 images, and dumped DDS files into PNG.
+The **MapPackager** tool builds an IW5 Xbox 360 custom map package (loading screen, preview, arena and mode files) from a
+map folder (see [the IW5 Xenon notes](docs/SupportedAssetTypes.md#iw5-xenon-call-of-duty-modern-warfare-3-xbox-360)).
 
 Additionally, there are a couple of libraries and tools.
 A full list of the subcomponents can be found [here](https://openassettools.dev/guide/components.html).

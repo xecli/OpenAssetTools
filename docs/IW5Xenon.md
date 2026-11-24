@@ -137,3 +137,38 @@ levels occupy; the game reads the stored size either way, so images written by O
 Sound alias lists load from `soundaliases/<name>.csv` as `Unlinker` dumps it (one row per alias and language
 variant). Loaded sounds load from `sound/<name>.xma`, a RIFF XMA2 file. The game plays loaded sounds only as XMA, so
 a file or record in another format is refused.
+
+## MapPackager
+
+`MapPackager` builds the files of a custom map package for CoD Xe's usermaps folder from a map folder (drop it on the
+exe): the map zone (`<zone>.ff`), its loading screen (`loadscreen_<zone>` or `loadscreen` as `.dds` or `.png`), optional
+preview images (`preview_<zone>`, defaulting to the loading screen, and `preview_<zone>_lobby` and `preview_<zone>_vote`,
+defaulting to the preview) and an optional `map.json`
+(`{"name": "...", "description": "...", "modes": "dm war"}`; `--name`, `--description` and `--modes` override it and,
+like `--output`, apply to a single folder). The zone must be named `mp_<name>` with at most 31 characters from `a-z`,
+`0-9` and `_`, the names CoD Xe lists; longer or other names are refused. It writes, to `<folder>/package` or
+`--output`:
+
+- `<zone>.ff`, copied unchanged;
+- `<zone>_load.ff`: the localized name and description (`MPUI_<NAME>`, `MPUI_DESC_MAP_<NAME>`), `loadscreen_<zone>`
+  and the materials `$levelbriefing` and `preview_<zone>`;
+- `<zone>_preview.ff`: `preview_<zone>` (map list, game setup), `preview_<zone>_lobby` (lobby background; the stock
+  lobby menus draw `<map image>_lobby`) and `preview_<zone>_vote` (map vote), each with its own image;
+- `map.arena` with the map, its localize keys, the requested modes the map's entities support and the preview material.
+  Without a request it lists the supported modes in menu order, as many as fit the 47 characters CoD Xe reads; a
+  requested list longer than that is refused;
+- `<zone>.modes`: the same modes, which CoD Xe uses to confirm the modes of `map.arena`.
+
+A mode is supported when the map has the entities its TU24 mode script (`maps/mp/gametypes/<mode>.gsc`) cannot start
+without: the spawn points it looks up by `classname` (every set given to `placeSpawnPoints`, or to `addSpawnPoints`
+without its optional flag, since the level is aborted when one is empty) and the objective entities it looks up by
+`targetname` (for example `bombzone` and `sd_bomb_pickup_trig` for `sd`, two or more `flag_primary`/`flag_secondary`
+for `dom`, two or more `hq_hardpoint` for `koth`, `grnd_dropZone` for `grnd`). The stock entity text stores these keys
+as the game's script string numbers (708 and 713); both forms are read. The modes are the 16 with a mode script:
+`dm war sd dom koth sab ctf dd conf grnd tdef infect gun oic jugg tjugg`.
+
+The interface materials use the `2d` technique set with the values every stock interface material carries (the game
+reads them from the material and derives none of them; `MapPackager.cpp` lists what each one means). The zones refer to
+the `2d` technique set instead of shipping one and contain no arena file. Their sources are kept in
+`sources/`; each zone is linked from them and once more from that zone, so every image is stored inside the material
+that uses it, as in stock zones. `MapPackager --modes-of <file>.ents` prints the modes a dumped entity file supports.

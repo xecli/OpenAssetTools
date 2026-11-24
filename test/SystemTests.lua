@@ -35,7 +35,10 @@ function SystemTests:project()
 		
 		files {
 			path.join(folder, "SystemTests/**.h"), 
-			path.join(folder, "SystemTests/**.cpp")
+			path.join(folder, "SystemTests/**.cpp"),
+			-- MapPackager is an application: its packaging code is compiled into the tests.
+			path.join(ProjectFolder(), "MapPackager/MapPackager.cpp"),
+			path.join(ProjectFolder(), "MapPackager/MapModesIW5.cpp")
 		}
 		
 		self:include(includes)
@@ -49,6 +52,7 @@ function SystemTests:project()
         ObjWriting:include(includes)
         Linking:include(includes)
         Unlinking:include(includes)
+		MapPackager:include(includes)
 		ObjImage:include(includes)
 		stb:include(includes)
 		json:include(includes)

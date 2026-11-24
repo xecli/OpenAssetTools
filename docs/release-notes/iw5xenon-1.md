@@ -13,6 +13,7 @@ Release artifacts keep their names: `oat-windows.zip` and `oat-linux.tar.gz`.
 - Tools:
   - `Linker` and `Unlinker` support `IW5XENON`.
   - `XenonImageConverter` converts images to and from the Xbox 360 texture format.
+  - `MapPackager` builds map packages.
   - `ModMan` supports `IW5XENON` (Windows MSVC builds only; not part of the MinGW or Linux packages).
 
 ## Known limits

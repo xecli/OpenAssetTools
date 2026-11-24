@@ -131,6 +131,7 @@ include "src/Common.lua"
 include "src/Cryptography.lua"
 include "src/ImageConverter.lua"
 include "src/LinkerCli.lua"
+include "src/MapPackager.lua"
 include "src/Linking.lua"
 include "src/ModMan.lua"
 include "src/Parser.lua"
@@ -187,6 +188,7 @@ group "Tools"
     UnlinkerCli:project()
     ImageConverter:project()
     XenonImageConverter:project()
+    MapPackager:project()
 
     if _OPTIONS["modman"] then
         ModMan:project()
