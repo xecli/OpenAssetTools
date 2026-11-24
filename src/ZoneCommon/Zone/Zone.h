@@ -7,8 +7,11 @@
 #include "ZoneMemory.h"
 #include "ZoneScriptStrings.h"
 
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
 class Zone
 {
@@ -31,6 +34,14 @@ public:
     GamePlatform m_platform;
     ZoneScriptStrings m_script_strings;
     ZoneAssetPools m_pools;
+
+    // When the zone was built (a Windows FILETIME), for fastfile formats that record it. A writer of such a format takes
+    // this time when it is set and the current time otherwise.
+    std::optional<std::uint64_t> m_build_time;
+
+    // The assets of the zone's asset list in list order, when it is known. Assets of the pools that are not listed are
+    // written within the assets that use them. Empty: every asset of the pools is listed.
+    std::vector<XAssetInfoGeneric*> m_listed_assets;
 
 private:
     std::unique_ptr<ZoneMemory> m_memory;

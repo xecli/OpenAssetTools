@@ -16,6 +16,29 @@ namespace
 
         return std::format("(src: {})", assetInfo.m_zone->m_name);
     }
+
+    class CreationDepthScope
+    {
+    public:
+        explicit CreationDepthScope(unsigned& depth)
+            : m_depth(depth)
+        {
+            ++m_depth;
+        }
+
+        ~CreationDepthScope()
+        {
+            --m_depth;
+        }
+
+        CreationDepthScope(const CreationDepthScope& other) = delete;
+        CreationDepthScope(CreationDepthScope&& other) noexcept = delete;
+        CreationDepthScope& operator=(const CreationDepthScope& other) = delete;
+        CreationDepthScope& operator=(CreationDepthScope&& other) noexcept = delete;
+
+    private:
+        unsigned& m_depth;
+    };
 } // namespace
 
 IgnoredAssetLookup::IgnoredAssetLookup() = default;
@@ -25,13 +48,13 @@ IgnoredAssetLookup::IgnoredAssetLookup(const AssetList& assetList)
     m_ignored_asset_lookup.reserve(assetList.m_entries.size());
     for (const auto& asset : assetList.m_entries)
     {
-        m_ignored_asset_lookup.emplace(asset.m_name, asset.m_type);
+        m_ignored_asset_lookup.emplace(XAssetInfoGeneric::NormalizeAssetName(asset.m_name), asset.m_type);
     }
 }
 
 bool IgnoredAssetLookup::IsAssetIgnored(const asset_type_t assetType, const std::string& name) const
 {
-    const auto entries = m_ignored_asset_lookup.equal_range(name);
+    const auto entries = m_ignored_asset_lookup.equal_range(XAssetInfoGeneric::NormalizeAssetName(name));
 
     for (auto i = entries.first; i != entries.second; ++i)
     {
@@ -83,7 +106,8 @@ AssetCreationContext::AssetCreationContext(Zone& zone, const AssetCreatorCollect
       m_forced_asset_pools(std::make_unique<ZoneAssetPools>(zone, zone.m_priority)),
       m_creators(creators),
       m_ignored_asset_lookup(ignoredAssetLookup),
-      m_forced_load_depth(0u)
+      m_forced_load_depth(0u),
+      m_creation_depth(0u)
 {
     const auto subAssetTypeCount = IGame::GetGameById(zone.m_game_id)->GetSubAssetTypeCount();
     m_sub_asset_pools.resize(subAssetTypeCount);
@@ -108,6 +132,8 @@ XAssetInfoGeneric* AssetCreationContext::AddAssetGeneric(GenericAssetRegistratio
 
     if (addedAsset == nullptr)
         con::error(R"(Failed to add asset of type "{}" to pool: "{}")", *IGame::GetGameById(m_zone.m_game_id)->GetAssetTypeName(assetType), pAssetName);
+    else if (m_forced_load_depth == 0 && m_creation_depth <= 1u)
+        m_zone.m_listed_assets.emplace_back(addedAsset);
 
     return addedAsset;
 }
@@ -128,8 +154,14 @@ XAssetInfoGeneric* AssetCreationContext::AddSubAssetGeneric(GenericAssetRegistra
     return addedAsset;
 }
 
+const std::vector<XAssetInfoGeneric*>& AssetCreationContext::NamedAssets() const
+{
+    return m_named_assets;
+}
+
 XAssetInfoGeneric* AssetCreationContext::LoadDefaultAssetDependency(const asset_type_t assetType, const std::string& assetName)
 {
+    const CreationDepthScope depth(m_creation_depth);
     const auto result = m_creators->CreateDefaultAsset(assetType, assetName, *this);
     if (result.HasTakenAction() && !result.HasFailed())
         return result.GetAssetInfo();
@@ -160,6 +192,7 @@ XAssetInfoGeneric* AssetCreationContext::LoadDependencyGeneric(const asset_type_
     if (m_ignored_asset_lookup->IsAssetIgnored(assetType, assetName))
         return LoadDefaultAssetDependency(assetType, std::format(",{}", assetName));
 
+    const CreationDepthScope depth(m_creation_depth);
     const auto result = m_creators->CreateAsset(assetType, assetName, *this);
     if (result.HasTakenAction())
     {
@@ -218,11 +251,14 @@ IndirectAssetReference AssetCreationContext::LoadIndirectAssetReferenceGeneric(c
         return IndirectAssetReference(assetType, assetName);
 
     const auto assetTypeName = m_game.GetAssetTypeName(assetType).value_or("unknown");
+    const CreationDepthScope depth(m_creation_depth);
     const auto result = m_creators->CreateAsset(assetType, assetName, *this);
     if (result.HasTakenAction() && !result.HasFailed())
     {
         auto* assetInfo = result.GetAssetInfo();
         con::info(R"(Loaded {} "{}" {})", assetTypeName, assetName, GetAssetSourceDescription(m_zone, *assetInfo));
+        if (m_forced_load_depth == 0)
+            m_named_assets.emplace_back(assetInfo);
     }
     else if (!result.HasTakenAction() && !result.HasFailed())
     {
@@ -250,13 +286,19 @@ XAssetInfoGeneric* AssetCreationContext::ForceLoadDependencyGeneric(const asset_
 
         ++m_forced_load_depth;
 
-        result = m_creators->CreateAsset(assetType, assetName, *this);
+        {
+            const CreationDepthScope depth(m_creation_depth);
+            result = m_creators->CreateAsset(assetType, assetName, *this);
+        }
 
         assert(m_forced_load_depth > 0);
         m_forced_load_depth = std::min(m_forced_load_depth - 1u, 0u);
     }
     else
+    {
+        const CreationDepthScope depth(m_creation_depth);
         result = m_creators->CreateAsset(assetType, assetName, *this);
+    }
 
     const auto assetTypeName = m_game.GetAssetTypeName(assetType).value_or("unknown");
 

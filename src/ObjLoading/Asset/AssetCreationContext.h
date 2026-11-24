@@ -26,9 +26,10 @@ public:
 
     template<AssetDefinition Asset_t> void Ignore(const std::string& assetName)
     {
-        m_ignored_asset_lookup.emplace(assetName, Asset_t::EnumEntry);
+        m_ignored_asset_lookup.emplace(XAssetInfoGeneric::NormalizeAssetName(assetName), Asset_t::EnumEntry);
     }
 
+    // Keyed by normalized asset name, as the asset pools are: asset names do not depend on case.
     std::unordered_multimap<std::string, asset_type_t> m_ignored_asset_lookup;
 };
 
@@ -96,6 +97,9 @@ public:
 
     XAssetInfoGeneric* ForceLoadDependencyGeneric(asset_type_t assetType, const std::string& assetName);
 
+    // The assets created because an asset names them (indirect references), in creation order. No asset holds them.
+    [[nodiscard]] const std::vector<XAssetInfoGeneric*>& NamedAssets() const;
+
     template<SubAssetDefinition SubAsset_t> [[nodiscard]] AssetPoolIterators<SubAsset_t> PoolSubAssets() const
     {
         return AssetPoolIterators<SubAsset_t>(*m_sub_asset_pools[SubAsset_t::EnumEntry]);
@@ -112,6 +116,11 @@ private:
     const IgnoredAssetLookup* m_ignored_asset_lookup;
 
     unsigned m_forced_load_depth;
+
+    // How many asset creations are in progress. An asset added by the creation of a zone definition entry (depth 1), or
+    // outside any creation, is listed in the zone's asset list; one added while creating a dependency is not.
+    unsigned m_creation_depth;
+    std::vector<XAssetInfoGeneric*> m_named_assets;
 };
 
 #include "AssetCreatorCollection.h"

@@ -1,9 +1,11 @@
 #pragma once
 
 #include "Pool/XAssetInfo.h"
+#include "Zone/AssetList/AssetList.h"
 #include "Zone/Definition/ZoneDefinitionStream.h"
 #include "Zone/Zone.h"
 
+#include <string>
 #include <unordered_set>
 
 class ZoneDefFilter
@@ -31,6 +33,12 @@ public:
     IZoneDefWriter& operator=(IZoneDefWriter&& other) noexcept = default;
 
     virtual void WriteZoneDef(std::ostream& stream, const Zone& zone, bool useGdt, bool minimalZone) const = 0;
+
+    // The assets that assets of the zone name (indirect references) without the zone holding them, because other zones
+    // do. The zone definition ignores them through the asset list named by GetExternalAssetListName, which is written
+    // beside it, so that linking the zone again does not look for them.
+    [[nodiscard]] virtual AssetList GetExternalAssets(const Zone& zone) const;
+    [[nodiscard]] static std::string GetExternalAssetListName(const std::string& zoneName);
 
     static const IZoneDefWriter* GetZoneDefWriterForGame(GameId game);
 };

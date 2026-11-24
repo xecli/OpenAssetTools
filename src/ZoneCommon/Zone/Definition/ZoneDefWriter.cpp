@@ -10,6 +10,7 @@
 #include "Pool/XAssetInfo.h"
 
 #include <cassert>
+#include <format>
 
 namespace
 {
@@ -41,6 +42,16 @@ ZoneDefFilter ZoneDefFilter::WithOnlyRootAssets(const Zone& zone)
 bool ZoneDefFilter::ShouldWriteAsset(const XAssetInfoGeneric& asset) const
 {
     return m_non_root_asset_lookup.empty() || !m_non_root_asset_lookup.contains(&asset);
+}
+
+AssetList IZoneDefWriter::GetExternalAssets(const Zone& /* zone */) const
+{
+    return AssetList();
+}
+
+std::string IZoneDefWriter::GetExternalAssetListName(const std::string& zoneName)
+{
+    return std::format("{}_external", zoneName);
 }
 
 const IZoneDefWriter* IZoneDefWriter::GetZoneDefWriterForGame(GameId game)
@@ -80,6 +91,13 @@ void AbstractZoneDefWriter::WriteZoneDef(std::ostream& stream, const Zone& zone,
     }
 
     WriteMetaData(out, zone);
+
+    if (!GetExternalAssets(zone).m_entries.empty())
+    {
+        out.WriteComment("Assets of other zones that assets of this zone name");
+        out.WriteEntry("ignore", GetExternalAssetListName(zone.m_name));
+        out.EmptyLine();
+    }
 
     const auto filter = minimalZone ? ZoneDefFilter::WithOnlyRootAssets(zone) : ZoneDefFilter::AllEntries();
     WriteContent(out, zone, filter);

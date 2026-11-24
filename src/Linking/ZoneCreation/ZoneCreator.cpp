@@ -3,15 +3,55 @@
 #include "Gdt/GdtLookup.h"
 #include "IObjCompiler.h"
 #include "IObjLoader.h"
+#include "Localize/LocalizeCommon.h"
 #include "SearchPath/OutputPathFilesystem.h"
 
+#include <algorithm>
 #include <cassert>
+#include <charconv>
+#include <format>
+#include <stdexcept>
+#include <unordered_set>
+#include <vector>
 
 namespace
 {
     std::unique_ptr<Zone> CreateZone(const ZoneCreationContext& context, const GameId gameId)
     {
-        return std::make_unique<Zone>(context.m_definition->m_name, 0, gameId, GamePlatform::PC);
+        auto zone = std::make_unique<Zone>(context.m_definition->m_name, 0, gameId, GamePlatform::PC);
+
+        // Optional ">language,<name>" property (names as LocalizeCommon spells them). Writers
+        // whose format records the zone's language use it when the assets do not imply one.
+        const auto language = context.m_definition->m_properties.m_properties.find("language");
+        if (language != context.m_definition->m_properties.m_properties.end())
+        {
+            auto parsed = GameLanguage::LANGUAGE_NONE;
+            for (auto value = static_cast<int>(GameLanguage::LANGUAGE_ENGLISH); value <= static_cast<int>(GameLanguage::LANGUAGE_FULL_JAPANESE); ++value)
+            {
+                if (LocalizeCommon::GetNameOfLanguage(static_cast<GameLanguage>(value)) == language->second)
+                {
+                    parsed = static_cast<GameLanguage>(value);
+                    break;
+                }
+            }
+            if (parsed == GameLanguage::LANGUAGE_NONE)
+                throw std::runtime_error(std::format("Zone \"{}\" has unknown language \"{}\"", context.m_definition->m_name, language->second));
+            zone->m_language = parsed;
+        }
+
+        // Optional ">build_time,<FILETIME as hexadecimal>" property, for formats whose header records when the zone was
+        // built.
+        const auto buildTime = context.m_definition->m_properties.m_properties.find("build_time");
+        if (buildTime != context.m_definition->m_properties.m_properties.end())
+        {
+            const auto& text = buildTime->second;
+            std::uint64_t value = 0u;
+            const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value, 16);
+            if (text.empty() || error != std::errc() || end != text.data() + text.size())
+                throw std::runtime_error(std::format("Zone \"{}\" has an invalid build time \"{}\"", context.m_definition->m_name, text));
+            zone->m_build_time = value;
+        }
+        return zone;
     }
 
     std::vector<Gdt*> CreateGdtList(const ZoneCreationContext& context)
@@ -32,6 +72,18 @@ namespace
                 continue;
 
             context.m_ignored_assets.m_entries.emplace_back(assetEntry.m_asset_type, assetEntry.m_asset_name, assetEntry.m_is_reference);
+        }
+    }
+
+    // An asset created because another names it (a sound a weapon names) is not held by any asset, so it is not written
+    // within one: it is listed after the others unless the definition lists it.
+    void ListNamedAssets(Zone& zone, const AssetCreationContext& context)
+    {
+        std::unordered_set<const XAssetInfoGeneric*> listed(zone.m_listed_assets.begin(), zone.m_listed_assets.end());
+        for (auto* asset : context.NamedAssets())
+        {
+            if (listed.emplace(asset).second)
+                zone.m_listed_assets.emplace_back(asset);
         }
     }
 } // namespace
@@ -74,17 +126,54 @@ namespace zone_creator
             creatorCollection, *zone, zoneDefinitionContext, *context.m_asset_search_path, lookup, creationContext, outDir, cacheDir);
         objLoader->ConfigureCreatorCollection(creatorCollection, *zone, *context.m_asset_search_path, lookup);
 
+        // The zone lists the assets of its definition in definition order. An entry that was created earlier as the
+        // dependency of another one is listed where the definition names it.
+        std::unordered_set<const XAssetInfoGeneric*> listed;
+        auto& listedAssets = zone->m_listed_assets;
         for (const auto& assetEntry : context.m_definition->m_assets)
         {
-            const auto* createdAsset = creationContext.LoadDependencyGeneric(assetEntry.m_asset_type, assetEntry.m_asset_name);
+            const auto listedBefore = listedAssets.size();
+            auto* createdAsset = creationContext.LoadDependencyGeneric(assetEntry.m_asset_type, assetEntry.m_asset_name);
 
             if (!createdAsset)
                 return nullptr;
+
+            // An asset the entry's creator added besides the entry and that the entry holds, directly or through its
+            // dependencies (a menu of a menu list, the image of a font's material), is written within the entry.
+            std::unordered_set<const XAssetInfoGeneric*> held;
+            std::vector<const XAssetInfoGeneric*> pending(createdAsset->m_dependencies.begin(), createdAsset->m_dependencies.end());
+            while (!pending.empty())
+            {
+                const auto* dependency = pending.back();
+                pending.pop_back();
+                if (dependency && held.emplace(dependency).second)
+                    pending.insert(pending.end(), dependency->m_dependencies.begin(), dependency->m_dependencies.end());
+            }
+            const auto added = std::ranges::remove_if(listedAssets.begin() + static_cast<std::ptrdiff_t>(listedBefore),
+                                                      listedAssets.end(),
+                                                      [&](const XAssetInfoGeneric* asset)
+                                                      {
+                                                          return asset != createdAsset && held.contains(asset);
+                                                      });
+            listedAssets.erase(added.begin(), added.end());
+
+            std::vector<XAssetInfoGeneric*> newlyListed;
+            for (auto i = listedBefore; i < listedAssets.size(); ++i)
+            {
+                if (listed.emplace(listedAssets[i]).second)
+                    newlyListed.emplace_back(listedAssets[i]);
+            }
+            listedAssets.resize(listedBefore);
+            listedAssets.insert(listedAssets.end(), newlyListed.begin(), newlyListed.end());
+            if (listed.emplace(createdAsset).second)
+                listedAssets.emplace_back(createdAsset);
 
             ++zoneDefinitionContext.m_asset_index_in_definition;
         }
 
         creatorCollection.FinalizeZone(creationContext);
+
+        ListNamedAssets(*zone, creationContext);
 
         return zone;
     }
