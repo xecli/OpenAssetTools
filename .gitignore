@@ -9,3 +9,4 @@ user*.*
 node_modules
 /src/ModManUi/dist
 npm-debug.log*
+/build-*/

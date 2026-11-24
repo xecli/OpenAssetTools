@@ -57,15 +57,19 @@ function useSourceTemplating(projectName)
                 }
             end
         filter {}
+    end
 
-		includedirs {
-			"%{prj.location}"
-		}
+    includedirs {
+        "%{prj.location}"
+    }
 
+    -- The make based generators already compile the build outputs of the templating step; listing them
+    -- as files as well gave each object two rules. Visual Studio only compiles what is listed as a file.
+    filter "action:vs*"
         files {
             createdFiles
         }
-        
-        RawTemplater:use()
-    end
+    filter {}
+
+    RawTemplater:use()
 end
