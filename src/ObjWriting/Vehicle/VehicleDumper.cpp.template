@@ -98,18 +98,18 @@ namespace
         }
     };
 
-    InfoString CreateInfoString(const XAssetInfo<VehicleDef>& asset)
+    InfoString CreateInfoString(const VehicleDef& vehicle, const Zone& zone)
     {
-        InfoStringFromVehicleConverter converter(asset.Asset(),
+        InfoStringFromVehicleConverter converter(&vehicle,
                                                  vehicle_fields,
                                                  std::extent_v<decltype(vehicle_fields)>,
-                                                 [asset](const scr_string_t scrStr) -> std::string
+                                                 [&zone](const scr_string_t scrStr) -> std::string
                                                  {
-                                                     assert(scrStr < asset.m_zone->m_script_strings.Count());
-                                                     if (scrStr >= asset.m_zone->m_script_strings.Count())
+                                                     assert(scrStr < zone.m_script_strings.Count());
+                                                     if (scrStr >= zone.m_script_strings.Count())
                                                          return "";
 
-                                                     return asset.m_zone->m_script_strings[scrStr];
+                                                     return zone.m_script_strings[scrStr];
                                                  });
 
         return converter.Convert();
@@ -118,27 +118,44 @@ namespace
 
 namespace vehicle
 {
-    void CLASS_NAME::DumpAsset(AssetDumpingContext& context, const XAssetInfo<AssetVehicle::Type>& asset)
+    void CLASS_NAME::DumpVehicle(AssetDumpingContext& context,
+                                 const std::string& assetName,
+                                 const VehicleDef& vehicle,
+                                 const Zone& zone,
+                                 const std::vector<std::pair<std::string, std::string>>& extraValues)
     {
+        const auto createInfoString = [&]
+        {
+            auto infoString = CreateInfoString(vehicle, zone);
+            for (const auto& [key, value] : extraValues)
+                infoString.SetValueForKey(key, value);
+            return infoString;
+        };
+
         // Only dump raw when no gdt available
         if (context.m_gdt)
         {
-            const auto infoString = CreateInfoString(asset);
-            GdtEntry gdtEntry(asset.m_name, GDF_FILENAME_VEHICLE);
+            const auto infoString = createInfoString();
+            GdtEntry gdtEntry(assetName, GDF_FILENAME_VEHICLE);
             infoString.ToGdtProperties(INFO_STRING_PREFIX_VEHICLE, gdtEntry);
             context.m_gdt->WriteEntry(gdtEntry);
         }
         else
         {
-            const auto assetFile = context.OpenAssetFile(GetFileNameForAssetName(asset.m_name));
+            const auto assetFile = context.OpenAssetFile(GetFileNameForAssetName(assetName));
 
             if (!assetFile)
                 return;
 
             auto& stream = *assetFile;
-            const auto infoString = CreateInfoString(asset);
+            const auto infoString = createInfoString();
             const auto stringValue = infoString.ToString(INFO_STRING_PREFIX_VEHICLE);
             stream.write(stringValue.c_str(), stringValue.size());
         }
+    }
+
+    void CLASS_NAME::DumpAsset(AssetDumpingContext& context, const XAssetInfo<AssetVehicle::Type>& asset)
+    {
+        DumpVehicle(context, asset.m_name, *asset.Asset(), *asset.m_zone);
     }
 } // namespace vehicle

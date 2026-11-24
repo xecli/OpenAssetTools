@@ -38,6 +38,7 @@
 #set COMMON_HEADER "\"Game/" + GAME + "/Common" + GAME + ".h\""
 #include COMMON_HEADER
 #include "Font/FontCommon.h"
+#include "Font/FontGlyphBaking.h"
 #set JSON_HEADER "\"Game/" + GAME + "/Font/JsonFont" + GAME + ".h\""
 #include JSON_HEADER
 #include "Image/IwiTypes.h"
@@ -64,133 +65,12 @@ namespace
 
     constexpr unsigned DEFAULT_FONT_SIZE = 20;
     constexpr unsigned DEFAULT_Y_OFFSET = 0;
-    constexpr unsigned DEFAULT_TEXTURE_WIDTH = 256;
 
     void PrintError(const Font_s& font, const std::string& message)
     {
         con::error("Cannot compile font \"{}\": {}", font.fontName, message);
     }
 
-    unsigned GetBakedTextureHeight(const stbtt_fontinfo& f, const float scale, const std::vector<Glyph>& glyphs, const unsigned textureWidth)
-    {
-        auto x = 1u;
-        auto y = 1u;
-        auto bottomY = 1u;
-
-        for (const auto& glyph : glyphs)
-        {
-            const auto fontGlyphIndex = stbtt_FindGlyphIndex(&f, glyph.letter);
-
-            int advance, lsb;
-            stbtt_GetGlyphHMetrics(&f, fontGlyphIndex, &advance, &lsb);
-
-            int x0, y0, x1, y1;
-            stbtt_GetGlyphBitmapBox(&f, fontGlyphIndex, scale, scale, &x0, &y0, &x1, &y1);
-
-            const auto glyphWidth = static_cast<unsigned>(x1 - x0);
-            const auto glyphHeight = static_cast<unsigned>(y1 - y0);
-            if (x + glyphWidth + 1u >= textureWidth)
-            {
-                // advance to next row
-                x = 1u;
-                y = bottomY;
-            }
-
-            assert(x + glyphWidth < textureWidth);
-
-            if (fontGlyphIndex > 0)
-            {
-                x = x + glyphWidth + 1u;
-                bottomY = std::max(y + glyphHeight + 1u, bottomY);
-            }
-        }
-
-        return utils::Align<unsigned>(bottomY + 1u, 16u);
-    }
-
-    std::unique_ptr<image::Texture> BakeAlphaTexture(const unsigned char* fontData, const unsigned fontSize, const int yOffset, std::vector<Glyph>& glyphs)
-    {
-        stbtt_fontinfo f;
-        if (!stbtt_InitFont(&f, fontData, 0))
-            return nullptr;
-
-        const auto scale = stbtt_ScaleForPixelHeight(&f, static_cast<float>(fontSize));
-
-        constexpr auto textureWidth = DEFAULT_TEXTURE_WIDTH;
-        const auto textureHeight = GetBakedTextureHeight(f, scale, glyphs, textureWidth);
-
-        auto texture = image::Texture::CreateForType(image::TextureType::T_2D, &image::format::A8, textureWidth, textureHeight, 1, false);
-        texture->Allocate();
-        auto* buf = texture->GetBufferForMipLevel(0);
-
-        f.userdata = nullptr;
-        memset(buf, 0, textureWidth * textureHeight);
-
-        auto x = 1u;
-        auto y = 1u;
-        auto bottomY = 1u;
-        for (auto& glyph : glyphs)
-        {
-            const auto fontGlyphIndex = stbtt_FindGlyphIndex(&f, glyph.letter);
-
-            int advance, lsb;
-            stbtt_GetGlyphHMetrics(&f, fontGlyphIndex, &advance, &lsb);
-
-            int x0, y0, x1, y1;
-            stbtt_GetGlyphBitmapBox(&f, fontGlyphIndex, scale, scale, &x0, &y0, &x1, &y1);
-
-            const auto glyphWidth = static_cast<unsigned>(x1 - x0);
-            const auto glyphHeight = static_cast<unsigned>(y1 - y0);
-            if (x + glyphWidth + 1 >= textureWidth)
-            {
-                // advance to next row
-                x = 1;
-                y = bottomY;
-            }
-
-            glyph.x0 = static_cast<decltype(Glyph::x0)>(x0);
-            glyph.y0 = static_cast<decltype(Glyph::y0)>(y0 + yOffset);
-            glyph.dx = static_cast<decltype(Glyph::dx)>(std::round(scale * static_cast<float>(advance)));
-            
-            // Glyph index 0 means no glyph found in font
-            if (fontGlyphIndex > 0)
-            {
-                // check if it fits vertically AFTER potentially moving to next row
-                assert(y + glyphHeight + 1u < textureHeight);
-                if (y + glyphHeight + 1u >= textureHeight)
-                    return nullptr;
-    
-                assert(x + glyphWidth < textureWidth);
-                assert(y + glyphHeight < textureHeight);
-            
-                stbtt_MakeGlyphBitmap(
-                    &f, buf + x + y * textureWidth, static_cast<int>(glyphWidth), static_cast<int>(glyphHeight), textureWidth, scale, scale, fontGlyphIndex);
-
-                glyph.pixelWidth = static_cast<decltype(Glyph::pixelWidth)>(glyphWidth);
-                glyph.pixelHeight = static_cast<decltype(Glyph::pixelHeight)>(glyphHeight);
-                glyph.s0 = static_cast<float>(x) / static_cast<float>(textureWidth);
-                glyph.t0 = static_cast<float>(y) / static_cast<float>(textureHeight);
-                glyph.s1 = static_cast<float>(x + glyphWidth) / static_cast<float>(textureWidth);
-                glyph.t1 = static_cast<float>(y + glyphHeight) / static_cast<float>(textureHeight);
-
-                x = x + glyphWidth + 1u;
-                bottomY = std::max(y + glyphHeight + 1u, bottomY);
-            }
-            else
-            {
-                // If the font does not have the glyph we set it to empty space
-                glyph.pixelWidth = 0;
-                glyph.pixelHeight = 0;
-                glyph.s0 = 1.0f / static_cast<float>(textureWidth);
-                glyph.t0 = 1.0f / static_cast<float>(textureHeight);
-                glyph.s1 = glyph.s0;
-                glyph.t1 = glyph.t0;
-            }
-        }
-
-        return texture;
-    }
-    
     XAssetInfo<GfxImage>* CreateFontImage(const std::string& name, const image::Texture& texture, MemoryManager& memory, AssetCreationContext& context)
     {
         auto* image = memory.Alloc<GfxImage>();
@@ -460,7 +340,7 @@ namespace
                 glyphs.emplace_back(glyph);
             }
             
-            auto texture = BakeAlphaTexture(fontData.data(), fontSize, yOffset, glyphs);
+            auto texture = font::BakeAlphaTexture(fontData.data(), fontSize, yOffset, glyphs);
             if (!texture)
             {
                 PrintError(font, std::format("Failed to bake font alpha texture: {}", jFont.file));

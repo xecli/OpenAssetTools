@@ -58,9 +58,10 @@ using namespace GAME;
 
 namespace
 {
+    template<typename Registration>
     void ConvertNoteTracks(XAnimParts& parts,
                            const xanim::CommonXAnimParts& commonParts,
-                           AssetRegistration<AssetXAnim>& registration,
+                           Registration& registration,
                            MemoryManager& memory,
                            ZoneScriptStrings& scriptStrings)
     {
@@ -381,9 +382,10 @@ namespace
         return {};
     }
 
+    template<typename Registration>
     std::expected<void, std::string> ConvertCommonXAnim(XAnimParts& parts,
                                                         const xanim::CommonXAnimParts& commonParts,
-                                                        AssetRegistration<AssetXAnim>& registration,
+                                                        Registration& registration,
                                                         MemoryManager& memory,
                                                         ZoneScriptStrings& scriptStrings)
     {
@@ -491,4 +493,25 @@ namespace xanim
     {
         return std::make_unique<XAnimLoader>(memory, searchPath, zone.m_script_strings);
     }
+#if GAME == "IW5"
+
+    std::expected<void, std::string> ConvertCommonXAnimIW5(XAnimParts& parts,
+                                                           const CommonXAnimParts& commonParts,
+                                                           MemoryManager& memory,
+                                                           ZoneScriptStrings& scriptStrings,
+                                                           std::vector<scr_string_t>& usedScriptStrings)
+    {
+        struct ScriptStringCollector
+        {
+            void AddScriptString(const scr_string_t scriptString) const
+            {
+                m_strings.push_back(scriptString);
+            }
+
+            std::vector<scr_string_t>& m_strings;
+        } collector{usedScriptStrings};
+
+        return ConvertCommonXAnim(parts, commonParts, collector, memory, scriptStrings);
+    }
+#endif
 } // namespace xanim

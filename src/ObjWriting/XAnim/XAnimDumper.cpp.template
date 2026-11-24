@@ -56,10 +56,10 @@ using namespace GAME;
 
 namespace
 {
-    [[nodiscard]] const std::string& ResolveScriptString(const ScriptString value, const XAssetInfo<XAnimParts>& asset)
+    [[nodiscard]] const std::string& ResolveScriptString(const ScriptString value, const Zone& zone)
     {
-        assert(asset.m_zone != nullptr && value < asset.m_zone->m_script_strings.Count());
-        return asset.m_zone->m_script_strings[value];
+        assert(value < zone.m_script_strings.Count());
+        return zone.m_script_strings[value];
     }
 
     [[nodiscard]] uint16_t GetNumLoopFrames(const XAnimParts& parts)
@@ -74,7 +74,7 @@ namespace
         return parts.numframes < 256;
     }
 
-    std::vector<CommonXAnimNotifyInfo> ConvertNotifies(const XAnimParts& parts, const XAssetInfo<AssetXAnim::Type>& assetInfo)
+    std::vector<CommonXAnimNotifyInfo> ConvertNotifies(const XAnimParts& parts, const Zone& zone)
     {
         std::vector<CommonXAnimNotifyInfo> result;
         if (!parts.notify || parts.notifyCount == 0)
@@ -85,7 +85,7 @@ namespace
             const auto& notify = parts.notify[i];
             CommonXAnimNotifyInfo commonNotify;
 
-            commonNotify.m_name = ResolveScriptString(notify.name, assetInfo);
+            commonNotify.m_name = ResolveScriptString(notify.name, zone);
             commonNotify.m_time = notify.time;
 
             result.emplace_back(std::move(commonNotify));
@@ -276,10 +276,8 @@ namespace
 
 namespace xanim
 {
-    void CLASS_NAME::DumpAsset(AssetDumpingContext& context, const XAssetInfo<AssetXAnim::Type>& asset)
+    void CLASS_NAME::DumpXAnim(AssetDumpingContext& context, const std::string& assetName, const XAnimParts& parts, const Zone& zone)
     {
-        const auto& parts = *asset.Asset();
-
         const auto useByteIndices = UseByteIndices(parts);
         const auto numLoopFrames = GetNumLoopFrames(parts);
 
@@ -288,7 +286,7 @@ namespace xanim
         {
             boneNames.reserve(parts.boneCount[PART_TYPE_ALL]);
             for (auto i = 0u; i < parts.boneCount[PART_TYPE_ALL]; i++)
-                boneNames.emplace_back(asset.m_zone->m_script_strings.Value(parts.names[i]));
+                boneNames.emplace_back(zone.m_script_strings.Value(parts.names[i]));
         }
 
         const XAnimBoneCounts boneCounts(parts.boneCount[PART_TYPE_NO_QUAT],
@@ -323,7 +321,7 @@ namespace xanim
             return;
         }
 
-        const auto assetFile = context.OpenAssetFile(GetCompiledFileNameForAssetName(asset.m_name));
+        const auto assetFile = context.OpenAssetFile(GetCompiledFileNameForAssetName(assetName));
         if (!assetFile)
             return;
 
@@ -342,7 +340,7 @@ namespace xanim
 #endif
         commonParts.m_asset_type = parts.assetType;
         commonParts.m_bone_tracks = std::move(maybeBoneTracks).value();
-        commonParts.m_notifies = ConvertNotifies(parts, asset);
+        commonParts.m_notifies = ConvertNotifies(parts, zone);
         commonParts.m_delta_track = ConvertDeltaTrack(parts, useByteIndices, numLoopFrames);
 
         WriteCompiledXAnim(
@@ -357,5 +355,10 @@ namespace xanim
             CompiledXAnimVersion::VERSION_19
 #endif
         );
+    }
+
+    void CLASS_NAME::DumpAsset(AssetDumpingContext& context, const XAssetInfo<AssetXAnim::Type>& asset)
+    {
+        DumpXAnim(context, asset.m_name, *asset.Asset(), *asset.m_zone);
     }
 } // namespace xanim

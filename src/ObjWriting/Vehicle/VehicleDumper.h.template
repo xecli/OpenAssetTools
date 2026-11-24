@@ -12,12 +12,25 @@
 #pragma once
 
 #include "Dumping/AbstractAssetDumper.h"
+
+#include <string>
+#include <utility>
+#include <vector>
 #include GAME_HEADER
 
 namespace vehicle
 {
     class CLASS_NAME final : public AbstractAssetDumper<GAME::AssetVehicle>
     {
+    public:
+        // Dumps a vehicle given as a game structure. Script strings are resolved from the given zone. Extra values are
+        // written with the values of the vehicle fields.
+        static void DumpVehicle(AssetDumpingContext& context,
+                                const std::string& assetName,
+                                const GAME::VehicleDef& vehicle,
+                                const Zone& zone,
+                                const std::vector<std::pair<std::string, std::string>>& extraValues = {});
+
     protected:
         void DumpAsset(AssetDumpingContext& context, const XAssetInfo<GAME::AssetVehicle::Type>& asset) override;
     };

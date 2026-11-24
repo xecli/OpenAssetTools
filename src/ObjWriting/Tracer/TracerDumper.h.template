@@ -18,6 +18,10 @@ namespace tracer
 {
     class CLASS_NAME final : public AbstractAssetDumper<GAME::AssetTracer>
     {
+    public:
+        // Dumps a tracer given as a game structure.
+        static void DumpTracer(AssetDumpingContext& context, const std::string& assetName, const GAME::TracerDef& tracer);
+
     protected:
         void DumpAsset(AssetDumpingContext& context, const XAssetInfo<GAME::AssetTracer::Type>& asset) override;
     };

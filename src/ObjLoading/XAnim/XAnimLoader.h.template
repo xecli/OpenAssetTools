@@ -14,12 +14,26 @@
 #include GAME_HEADER
 #include "SearchPath/ISearchPath.h"
 #include "Utils/MemoryManager.h"
+#include "XAnim/XAnimCommon.h"
 
+#include <expected>
 #include <memory>
+#include <string>
+#include <vector>
 
 #set METHOD_NAME "CreateLoader" + GAME
 
 namespace xanim
 {
     std::unique_ptr<AssetCreator<GAME::AssetXAnim>> METHOD_NAME(MemoryManager& memory, ISearchPath& searchPath, Zone& zone);
+#if GAME == "IW5"
+
+    // Fills parts (except its name) from an animation read from a file. The script strings it uses are added to
+    // usedScriptStrings.
+    std::expected<void, std::string> ConvertCommonXAnimIW5(IW5::XAnimParts& parts,
+                                                           const CommonXAnimParts& commonParts,
+                                                           MemoryManager& memory,
+                                                           ZoneScriptStrings& scriptStrings,
+                                                           std::vector<scr_string_t>& usedScriptStrings);
+#endif
 } // namespace xanim

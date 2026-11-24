@@ -102,7 +102,7 @@ namespace
         InfoString infoString;
         REQUIRE(infoString.FromStream("VEHICLEFILE", dumpedStream));
         REQUIRE(infoString.GetValueForKey("type") == "ugv");
-        REQUIRE(infoString.GetValueForKey("topSpeed") == "10.000000");
+        REQUIRE(infoString.GetValueForKey("topSpeed") == "10");
         REQUIRE(infoString.GetValueForKey("fakeBodyStabilizer") == "1");
         REQUIRE(infoString.GetValueForKey("physicsPreset") == PHYS_PRESET_NAME);
         REQUIRE(infoString.GetValueForKey("vehHelicopterBoundsRadius") == "123.25");

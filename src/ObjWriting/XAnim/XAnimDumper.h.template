@@ -19,6 +19,10 @@ namespace xanim
 {
     class CLASS_NAME final : public AbstractAssetDumper<GAME::AssetXAnim>
     {
+    public:
+        // Dumps animation parts given as a game structure. Script strings are resolved from the given zone.
+        static void DumpXAnim(AssetDumpingContext& context, const std::string& assetName, const GAME::XAnimParts& parts, const Zone& zone);
+
     protected:
         void DumpAsset(AssetDumpingContext& context, const XAssetInfo<GAME::AssetXAnim::Type>& asset) override;
     };

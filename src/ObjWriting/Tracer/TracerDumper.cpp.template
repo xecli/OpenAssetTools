@@ -41,36 +41,41 @@ namespace
         }
     };
 
-    InfoString CreateInfoString(const XAssetInfo<TracerDef>& asset)
+    InfoString CreateInfoString(const TracerDef& tracer)
     {
-        InfoStringFromTracerConverter converter(asset.Asset(), tracer_fields, std::extent_v<decltype(tracer_fields)>);
+        InfoStringFromTracerConverter converter(&tracer, tracer_fields, std::extent_v<decltype(tracer_fields)>);
         return converter.Convert();
     }
 } // namespace
 
 namespace tracer
 {
-    void CLASS_NAME::DumpAsset(AssetDumpingContext& context, const XAssetInfo<AssetTracer::Type>& asset)
+    void CLASS_NAME::DumpTracer(AssetDumpingContext& context, const std::string& assetName, const TracerDef& tracer)
     {
         // Only dump raw when no gdt available
         if (context.m_gdt)
         {
-            const auto infoString = CreateInfoString(asset);
-            GdtEntry gdtEntry(asset.m_name, GDF_FILENAME_TRACER);
+            const auto infoString = CreateInfoString(tracer);
+            GdtEntry gdtEntry(assetName, GDF_FILENAME_TRACER);
             infoString.ToGdtProperties(INFO_STRING_PREFIX_TRACER, gdtEntry);
             context.m_gdt->WriteEntry(gdtEntry);
         }
         else
         {
-            const auto assetFile = context.OpenAssetFile(GetFileNameForAssetName(asset.m_name));
+            const auto assetFile = context.OpenAssetFile(GetFileNameForAssetName(assetName));
 
             if (!assetFile)
                 return;
 
             auto& stream = *assetFile;
-            const auto infoString = CreateInfoString(asset);
+            const auto infoString = CreateInfoString(tracer);
             const auto stringValue = infoString.ToString(INFO_STRING_PREFIX_TRACER);
             stream.write(stringValue.c_str(), stringValue.size());
         }
+    }
+
+    void CLASS_NAME::DumpAsset(AssetDumpingContext& context, const XAssetInfo<AssetTracer::Type>& asset)
+    {
+        DumpTracer(context, asset.m_name, *asset.Asset());
     }
 } // namespace tracer
