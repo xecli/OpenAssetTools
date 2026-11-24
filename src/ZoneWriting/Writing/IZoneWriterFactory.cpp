@@ -3,6 +3,7 @@
 #include "Game/IW3/ZoneWriterFactoryIW3.h"
 #include "Game/IW4/ZoneWriterFactoryIW4.h"
 #include "Game/IW5/ZoneWriterFactoryIW5.h"
+#include "Game/IW5Xenon/ZoneWriterFactoryIW5Xenon.h"
 #include "Game/QOS/ZoneWriterFactoryQOS.h"
 #include "Game/T4/ZoneWriterFactoryT4.h"
 #include "Game/T5/ZoneWriterFactoryT5.h"
@@ -16,6 +17,7 @@ const IZoneWriterFactory* IZoneWriterFactory::GetZoneWriterFactoryForGame(GameId
         new IW3::ZoneWriterFactory(),
         new IW4::ZoneWriterFactory(),
         new IW5::ZoneWriterFactory(),
+        new IW5Xenon::ZoneWriterFactory(),
         new QOS::ZoneWriterFactory(),
         new T4::ZoneWriterFactory(),
         new T5::ZoneWriterFactory(),
