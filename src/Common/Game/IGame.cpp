@@ -3,6 +3,7 @@
 #include "IW3/GameIW3.h"
 #include "IW4/GameIW4.h"
 #include "IW5/GameIW5.h"
+#include "IW5Xenon/GameIW5Xenon.h"
 #include "QOS/GameQOS.h"
 #include "T4/GameT4.h"
 #include "T5/GameT5.h"
@@ -17,6 +18,7 @@ IGame* IGame::GetGameById(GameId gameId)
         new IW3::Game(),
         new IW4::Game(),
         new IW5::Game(),
+        new IW5Xenon::Game(),
         new QOS::Game(),
         new T4::Game(),
         new T5::Game(),
