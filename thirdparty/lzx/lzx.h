@@ -44,13 +44,17 @@ struct lzx_state;
 /* create an lzx state object */
 struct lzx_state* lzx_init(int window);
 
+/* XMem does not byte-pad odd-sized uncompressed blocks as CAB LZX does. */
+struct lzx_state* lzx_init_xmem(int window);
+
 /* destroy an lzx state object */
 void lzx_teardown(struct lzx_state* pState);
 
 /* reset an lzx stream */
 void lzx_reset(struct lzx_state* pState);
 
-/* decompress an LZX compressed block */
+/* Decompress an LZX compressed block. Exactly inlen input bytes are read;
+ * outlen must not exceed the window size. */
 int lzx_decompress(struct lzx_state* pState, const unsigned char* inpos, unsigned char* outpos, int inlen,
                    int outlen);
 

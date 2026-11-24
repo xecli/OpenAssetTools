@@ -81,6 +81,7 @@ struct lzx_state {
     int32_t intel_filesize;   /* magic header value used for transform   */
     int32_t intel_curpos;     /* current offset in transform space       */
     int intel_started;        /* have we seen any translatable data yet? */
+    int uncompressed_block_padding; /* CAB pads odd stored blocks; XMem does not */
 
     LZX_DECLARE_TABLE(PRETREE);
     LZX_DECLARE_TABLE(MAINTREE);
@@ -156,13 +157,14 @@ static const uint32_t position_base[51] = {
 
 struct lzx_state* lzx_init(int window) {
     struct lzx_state* pState = NULL;
-    uint32_t wndsize = 1 << window;
+    uint32_t wndsize;
     int i, posn_slots;
 
     /* LZX supports window sizes of 2^15 (32Kb) through 2^21 (2Mb) */
     /* if a previously allocated window is big enough, keep it     */
     if (window < 15 || window > 21)
         return NULL;
+    wndsize = 1u << window;
 
     /* allocate state and associated window */
     pState = (struct lzx_state*)malloc(sizeof(struct lzx_state));
@@ -194,6 +196,7 @@ struct lzx_state* lzx_init(int window) {
     pState->intel_curpos = 0;
     pState->intel_started = 0;
     pState->window_posn = 0;
+    pState->uncompressed_block_padding = 1;
 
     /* initialise tables to 0 (because deltas will be applied to them) */
     for (i = 0; i < LZX_MAINTREE_MAXSYMBOLS; i++)
@@ -202,6 +205,13 @@ struct lzx_state* lzx_init(int window) {
         pState->LENGTH_len[i] = 0;
 
     return pState;
+}
+
+struct lzx_state* lzx_init_xmem(int window) {
+    struct lzx_state* state = lzx_init(window);
+    if (state)
+        state->uncompressed_block_padding = 0;
+    return state;
 }
 
 void lzx_teardown(struct lzx_state* pState) {
@@ -262,9 +272,21 @@ void lzx_reset(struct lzx_state* pState) {
         bitbuf = 0;    \
     } while (0)
 
+/* Reads the next little-endian bitstream word. Bytes at or beyond the end of
+ * the input read as zero, so the lookahead never touches memory past inlen. */
+static uint32_t lzx_read_word(const uint8_t* input, const uint8_t* end) {
+    const uintptr_t input_address = (uintptr_t)input;
+    const uintptr_t end_address = (uintptr_t)end;
+    const uint32_t low = input_address < end_address ? input[0] : 0u;
+    const uint32_t high = input_address + 1u < end_address ? input[1] : 0u;
+
+    return (high << 8) | low;
+}
+
 #define ENSURE_BITS(n)                                                             \
     while (bitsleft < (n)) {                                                       \
-        bitbuf |= ((inpos[1] << 8) | inpos[0]) << (uint32_t_BITS - 16 - bitsleft); \
+        if ((uintptr_t)inpos > (uintptr_t)endinp) return DECR_ILLEGALDATA;          \
+        bitbuf |= lzx_read_word(inpos, endinp) << (uint32_t_BITS - 16 - bitsleft); \
         bitsleft += 16;                                                            \
         inpos += 2;                                                                \
     }
@@ -315,6 +337,7 @@ void lzx_reset(struct lzx_state* pState) {
             } while ((i = hufftbl[i]) >= MAXSYMBOLS(tbl));                 \
         }                                                                  \
         j = LENTABLE(tbl)[(var) = i];                                      \
+        if (!j) return DECR_ILLEGALDATA;                                  \
         REMOVE_BITS(j);                                                    \
     } while (0)
 
@@ -327,6 +350,7 @@ void lzx_reset(struct lzx_state* pState) {
         lb.bb = bitbuf;                                                   \
         lb.bl = bitsleft;                                                 \
         lb.ip = inpos;                                                    \
+        lb.end = endinp;                                                  \
         if (lzx_read_lens(pState, LENTABLE(tbl), (first), (last), &lb)) { \
             return DECR_ILLEGALDATA;                                      \
         }                                                                 \
@@ -434,8 +458,16 @@ static int make_decode_table(uint32_t nsyms, uint32_t nbits, uint8_t* length, ui
 struct lzx_bits {
     uint32_t bb;
     int bl;
-    uint8_t* ip;
+    const uint8_t* ip;
+    const uint8_t* end;
 };
+
+static int lzx_input_exhausted(const uint8_t* input, const uint8_t* logical_end, int bitsleft) {
+    const uintptr_t input_address = (uintptr_t)input;
+    const uintptr_t end_address = (uintptr_t)logical_end;
+
+    return input_address > end_address && (input_address - end_address > 2u || bitsleft < 16);
+}
 
 static int lzx_read_lens(struct lzx_state* pState, uint8_t* lens, uint32_t first, uint32_t last,
                          struct lzx_bits* lb) {
@@ -444,7 +476,8 @@ static int lzx_read_lens(struct lzx_state* pState, uint8_t* lens, uint32_t first
 
     uint32_t bitbuf = lb->bb;
     int bitsleft = lb->bl;
-    uint8_t* inpos = lb->ip;
+    const uint8_t* inpos = lb->ip;
+    const uint8_t* endinp = lb->end;
     uint16_t* hufftbl;
 
     for (x = 0; x < 20; x++) {
@@ -490,6 +523,9 @@ static int lzx_read_lens(struct lzx_state* pState, uint8_t* lens, uint32_t first
 
 int lzx_decompress(struct lzx_state* pState, const unsigned char* inpos, unsigned char* outpos, int inlen,
                    int outlen) {
+    if (!pState || !inpos || !outpos || inlen < 0 || outlen < 0 || (uint32_t)outlen > pState->window_size)
+        return DECR_ILLEGALDATA;
+
     const uint8_t* endinp = inpos + inlen;
     uint8_t* window = pState->window;
     uint8_t* runsrc, *rundest;
@@ -528,7 +564,7 @@ int lzx_decompress(struct lzx_state* pState, const unsigned char* inpos, unsigne
         /* last block finished, new block expected */
         if (pState->block_remaining == 0) {
             if (pState->block_type == LZX_BLOCKTYPE_UNCOMPRESSED) {
-                if (pState->block_length & 1)
+                if (pState->uncompressed_block_padding && (pState->block_length & 1))
                     inpos++; /* realign bitstream to word */
                 INIT_BITSTREAM;
             }
@@ -563,6 +599,8 @@ int lzx_decompress(struct lzx_state* pState, const unsigned char* inpos, unsigne
                     ENSURE_BITS(16);           /* get up to 16 pad bits into the buffer */
                     if (bitsleft > 16)
                         inpos -= 2; /* and align the bitstream! */
+                    if ((uintptr_t)inpos > (uintptr_t)endinp || (size_t)(endinp - inpos) < 12)
+                        return DECR_ILLEGALDATA;
                     R0 = inpos[0] | (inpos[1] << 8) | (inpos[2] << 16) | (inpos[3] << 24);
                     inpos += 4;
                     R1 = inpos[0] | (inpos[1] << 8) | (inpos[2] << 16) | (inpos[3] << 24);
@@ -577,7 +615,7 @@ int lzx_decompress(struct lzx_state* pState, const unsigned char* inpos, unsigne
         }
 
         /* buffer exhaustion check */
-        if (inpos > endinp) {
+        if ((uintptr_t)inpos > (uintptr_t)endinp) {
             /* it's possible to have a file where the next run is less than
              * 16 bits in size. In this case, the READ_HUFFSYM() macro used
              * in building the tables will exhaust the buffer, so we should
@@ -586,7 +624,7 @@ int lzx_decompress(struct lzx_state* pState, const unsigned char* inpos, unsigne
              * remaining - in this boundary case they aren't really part of
              * the compressed data)
              */
-            if (inpos > (endinp + 2) || bitsleft < 16)
+            if (lzx_input_exhausted(inpos, endinp, bitsleft))
                 return DECR_ILLEGALDATA;
         }
 
@@ -650,6 +688,8 @@ int lzx_decompress(struct lzx_state* pState, const unsigned char* inpos, unsigne
                                 R0 = match_offset;
                             }
 
+                            if (!match_offset || match_offset > window_size || match_length > this_run)
+                                return DECR_ILLEGALDATA;
                             rundest = window + window_posn;
                             runsrc = rundest - match_offset;
                             window_posn += match_length;
@@ -730,6 +770,8 @@ int lzx_decompress(struct lzx_state* pState, const unsigned char* inpos, unsigne
                                 R0 = match_offset;
                             }
 
+                            if (!match_offset || match_offset > window_size || match_length > this_run)
+                                return DECR_ILLEGALDATA;
                             rundest = window + window_posn;
                             runsrc = rundest - match_offset;
                             window_posn += (uint32_t)match_length;
@@ -750,7 +792,7 @@ int lzx_decompress(struct lzx_state* pState, const unsigned char* inpos, unsigne
                     break;
 
                 case LZX_BLOCKTYPE_UNCOMPRESSED:
-                    if ((inpos + this_run) > endinp)
+                    if ((uintptr_t)inpos > (uintptr_t)endinp || (size_t)(endinp - inpos) < (size_t)this_run)
                         return DECR_ILLEGALDATA;
                     memcpy(window + window_posn, inpos, (size_t)this_run);
                     inpos += this_run;
@@ -765,7 +807,20 @@ int lzx_decompress(struct lzx_state* pState, const unsigned char* inpos, unsigne
 
     if (togo != 0)
         return DECR_ILLEGALDATA;
-    memcpy(outpos, window + ((!window_posn) ? window_size : window_posn) - outlen, (size_t)outlen);
+    if (lzx_input_exhausted(inpos, endinp, bitsleft))
+        return DECR_ILLEGALDATA;
+    {
+        /* The frame ends at window_posn, but it may have started before the
+         * window wrapped: copy its tail of the window, then its head. */
+        const uint32_t frame_end = window_posn ? window_posn : window_size;
+        if ((uint32_t)outlen <= frame_end) {
+            memcpy(outpos, window + frame_end - outlen, (size_t)outlen);
+        } else {
+            const uint32_t wrapped = (uint32_t)outlen - frame_end;
+            memcpy(outpos, window + window_size - wrapped, (size_t)wrapped);
+            memcpy(outpos + wrapped, window, (size_t)frame_end);
+        }
+    }
 
     pState->window_posn = window_posn;
     pState->R0 = R0;
