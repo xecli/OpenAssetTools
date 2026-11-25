@@ -148,6 +148,10 @@ namespace image
             break;
         }
 
+        // The input can hold less than the full mip chain
+        if (m_input_texture->HasMipMaps())
+            m_output_texture->LimitMipMapCount(m_input_texture->GetMipMapCount());
+
         m_output_texture->Allocate();
     }
 

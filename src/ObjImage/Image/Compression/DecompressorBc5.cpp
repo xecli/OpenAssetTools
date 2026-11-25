@@ -267,6 +267,10 @@ namespace image
         const auto depth = input.GetDepth();
 
         auto result = Texture::CreateForType(input.GetTextureType(), targetFormat, width, height, depth, input.HasMipMaps());
+        // The input can hold less than the full mip chain
+        if (input.HasMipMaps())
+            result->LimitMipMapCount(input.GetMipMapCount());
+
         result->Allocate();
 
         const auto faceCount = result->GetFaceCount();

@@ -1,7 +1,9 @@
+#include "Image/Compression/ImageDecompressor.h"
 #include "Image/DdsLoader.h"
 #include "Image/DdsTypes.h"
 #include "Image/DdsWriter.h"
 #include "Image/Texture.h"
+#include "Image/TextureConverter.h"
 
 #include <catch2/catch_test_macros.hpp>
 #include <cstring>
@@ -124,4 +126,45 @@ TEST_CASE("DdsWriter marks a volume texture as a volume", "[image][dds]")
     CHECK(header.dwDepth == 4u);
     CHECK((header.dwFlags & DDSD_DEPTH) != 0u);
     CHECK((header.dwCaps2 & DDSCAPS2_VOLUME) != 0u);
+}
+
+TEST_CASE("Block compressed textures with a partial mip chain are decompressed", "[image][dds]")
+{
+    const ImageFormat* formats[]{&format::BC1, &format::BC2, &format::BC3, &format::BC4, &format::BC5};
+    for (const auto* compressedFormat : formats)
+    {
+        INFO("format " << static_cast<int>(compressedFormat->GetId()));
+        Texture2D source(compressedFormat, 64, 64, true);
+        REQUIRE(source.GetMipMapCount() == 7);
+        source.LimitMipMapCount(4);
+        source.Allocate();
+        Fill(source);
+
+        const auto loaded = WriteAndLoad(source);
+        REQUIRE(loaded);
+        REQUIRE(Levels(*loaded) == 4);
+
+        auto* decompressor = ImageDecompressor::GetDecompressorForFormat(compressedFormat->GetId());
+        REQUIRE(decompressor != nullptr);
+        const auto decompressed = decompressor->Decompress(*loaded, &format::R8_G8_B8_A8);
+        REQUIRE(decompressed);
+        CHECK(decompressed->HasMipMaps());
+        CHECK(decompressed->GetMipMapCount() == 4);
+        CHECK(decompressed->GetBufferForMipLevel(3, 0) != nullptr);
+    }
+}
+
+TEST_CASE("TextureConverter keeps a partial mip chain", "[image][dds]")
+{
+    Texture2D source(&format::R8_G8_B8_A8, 64, 32, true);
+    source.LimitMipMapCount(3);
+    source.Allocate();
+    Fill(source);
+
+    TextureConverter converter(&source, &format::B8_G8_R8_A8);
+    const auto converted = converter.Convert();
+    REQUIRE(converted);
+    CHECK(converted->HasMipMaps());
+    CHECK(converted->GetMipMapCount() == 3);
+    CHECK(converted->GetSizeOfMipLevel(2) == source.GetSizeOfMipLevel(2));
 }
