@@ -35,7 +35,9 @@ namespace
     //   <zone>_load.ff     the loading screen: localized name and description, loadscreen_<zone> and the materials
     //                      $levelbriefing and preview_<zone> that show it;
     //   <zone>_preview.ff  preview_<zone> (map list and game setup), preview_<zone>_lobby (lobby background: the stock
-    //                      lobby menus draw <map image>_lobby) and preview_<zone>_vote (map vote), each with its own image;
+    //                      lobby menus draw <map image>_lobby) and preview_<zone>_vote (map vote), each with its own image,
+    //                      and the localized name and description once more: CoD Xe loads this zone at the menu, where
+    //                      the map list translates the keys of map.arena, and the loading screen zone only with the map;
     //   map.arena          map, longname, description, gametype (the requested modes the entities support), mapimage;
     //   <zone>.modes       every mode the map's entities support.
     // The zones reference the 2d technique set every install has instead of shipping one and contain no arena file.
@@ -505,17 +507,24 @@ namespace
             load.loadedAssets.emplace_back("localize," + key);
         load.loadedAssets.insert(load.loadedAssets.end(), load.definition.begin() + 1, load.definition.end());
 
-        // Preview zone: each material has its own image.
+        // Preview zone: each material has its own image. It carries the name and the description too, because it is
+        // the only zone of the package that is loaded at the menu, where the map list shows them.
         const auto previewFolder = sources / previewZone;
-        if (!WriteImageSource(inputs.preview, previewFolder / "images" / (previewName + ".dds"))
+        if (!WriteText(previewFolder / "english" / "localizedstrings" / (previewZone + ".str"), strings)
+            || !WriteImageSource(inputs.preview, previewFolder / "images" / (previewName + ".dds"))
             || !WriteImageSource(inputs.vote, previewFolder / "images" / (voteName + ".dds"))
             || !WriteImageSource(inputs.lobby, previewFolder / "images" / (lobbyName + ".dds"))
             || !WriteText(previewFolder / "materials" / (lobbyName + ".json"), InterfaceMaterial(lobbyName))
             || !WriteText(previewFolder / "materials" / (previewName + ".json"), InterfaceMaterial(previewName))
             || !WriteText(previewFolder / "materials" / (voteName + ".json"), InterfaceMaterial(voteName)))
             return false;
-        const std::vector<std::string> previewAssets{"techniqueset,,2d", "material," + previewName, "material," + lobbyName, "material," + voteName};
-        const ZoneSource preview{previewZone, previewAssets, previewAssets};
+        ZoneSource preview{
+            previewZone, {"localize," + previewZone, "techniqueset,,2d", "material," + previewName, "material," + lobbyName, "material," + voteName},
+             {}
+        };
+        for (const auto& key : keys)
+            preview.loadedAssets.emplace_back("localize," + key);
+        preview.loadedAssets.insert(preview.loadedAssets.end(), preview.definition.begin() + 1, preview.definition.end());
 
         if (!LinkZone(sources, output, load) || !LinkZone(sources, output, preview))
             return false;

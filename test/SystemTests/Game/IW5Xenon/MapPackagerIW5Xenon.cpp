@@ -159,6 +159,21 @@ namespace
         const auto* material = (*load)->m_pools.GetAsset<AssetMaterial>("$levelbriefing");
         CHECK(material);
 
+        // The map list of CoD Xe translates the keys of map.arena from the zones loaded at the menu: of this package
+        // that is the preview zone only, so it carries the name and the description as well.
+        const auto preview = ZoneLoading::LoadZone((package / "mp_pkgtest_preview.ff").string(), std::nullopt);
+        REQUIRE(preview);
+        for (const auto* zone : {load->get(), preview->get()})
+        {
+            const auto* longname = zone->m_pools.GetAsset<AssetLocalize>("MPUI_PKGTEST");
+            REQUIRE(longname);
+            CHECK(std::string(longname->Asset()->value) == "Package Test");
+            const auto* description = zone->m_pools.GetAsset<AssetLocalize>("MPUI_DESC_MAP_PKGTEST");
+            REQUIRE(description);
+            CHECK(std::string(description->Asset()->value) == "A test map");
+        }
+        CHECK((*preview)->m_pools.GetAsset<AssetMaterial>("preview_mp_pkgtest"));
+
         // An existing output folder is not overwritten.
         CHECK_FALSE(Run({folder.string()}));
     }

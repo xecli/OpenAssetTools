@@ -214,7 +214,8 @@ like `--output`, apply to a single folder). The zone must be named `mp_<name>` w
 - `<zone>_load.ff`: the localized name and description (`MPUI_<NAME>`, `MPUI_DESC_MAP_<NAME>`), `loadscreen_<zone>`
   and the materials `$levelbriefing` and `preview_<zone>`;
 - `<zone>_preview.ff`: `preview_<zone>` (map list, game setup), `preview_<zone>_lobby` (lobby background; the stock
-  lobby menus draw `<map image>_lobby`) and `preview_<zone>_vote` (map vote), each with its own image;
+  lobby menus draw `<map image>_lobby`) and `preview_<zone>_vote` (map vote), each with its own image, and the same
+  localized name and description as the loading screen zone;
 - `map.arena` with the map, its localize keys, the requested modes the map's entities support and the preview material.
   Without a request it lists the supported modes in menu order, as many as fit the 47 characters CoD Xe reads; a
   requested list longer than that is refused;
@@ -227,6 +228,16 @@ without its optional flag, since the level is aborted when one is empty) and the
 for `dom`, two or more `hq_hardpoint` for `koth`, `grnd_dropZone` for `grnd`). The stock entity text stores these keys
 as the game's script string numbers (708 and 713); both forms are read. The modes are the 16 with a mode script:
 `dm war sd dom koth sab ctf dd conf grnd tdef infect gun oic jugg tjugg`.
+
+The name and the description are given as text (`--name`, `--description` or `map.json`) and stored as localize
+entries; `map.arena` names their keys, as the arena files of the stock maps do. The game shows a key translated only
+while a loaded zone carries its entry. CoD Xe loads `<zone>_preview.ff` when the game reaches the menu and
+`<zone>_load.ff` only when the map starts, so both zones carry the two entries: the preview zone's translate the name
+and the description in the CUSTOM MAPS list and the lobby, the loading screen zone's are there for the loading screen
+and the match (and for a package installed without its preview zone, whose list entry then shows the keys). Keys are
+used rather than text in `map.arena` because every place that shows a map name translates a key, while CoD Xe shows
+text only in its own list, cut to 47 characters and without the characters `@ ^ " \ %`. A name can still be written
+into `map.arena` by hand as text; CoD Xe shows any value that is not a key as written.
 
 The interface materials use the `2d` technique set with the values every stock interface material carries (the game
 reads them from the material and derives none of them; `MapPackager.cpp` lists what each one means). The zones refer to
