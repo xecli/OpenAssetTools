@@ -22,6 +22,26 @@ namespace fs = std::filesystem;
 
 namespace
 {
+    bool Link(const std::string& name, const fs::path& sourcePath, const fs::path& outputPath)
+    {
+        const auto source = sourcePath.string();
+        const auto output = outputPath.string();
+        const char* argStrings[]{
+            "SystemTests",
+            "--source-search-path",
+            source.c_str(),
+            "--output-folder",
+            output.c_str(),
+            name.c_str(),
+        };
+
+        LinkerArgs args;
+        auto shouldContinue = true;
+        REQUIRE(args.ParseArgs(std::extent_v<decltype(argStrings)>, argStrings, shouldContinue));
+        REQUIRE(shouldContinue);
+        return Linker::Create(std::move(args))->Start();
+    }
+
     TEST_CASE("IW5 Xenon links a zone definition without assets", "[iw5][xbox][system]")
     {
         const std::string name = "EmptyZoneIW5Xenon";
@@ -100,5 +120,69 @@ namespace
         const auto loaded = ZoneLoading::LoadZone(zonePath, std::nullopt);
         REQUIRE(loaded);
         CHECK((*loaded)->m_build_time == std::optional<std::uint64_t>(0x01C0FFEE12345678ull));
+    }
+
+    // A wrong zone property is an error of the definition: the Linker reports it and fails, it does not throw.
+    TEST_CASE("IW5 Xenon fails to link a zone definition with an unknown language", "[iw5][xbox][system]")
+    {
+        const std::string name = "UnknownLanguageIW5Xenon";
+        const auto sourcePath = oat::paths::GetTempDirectory(name + "/source");
+        const auto outputPath = oat::paths::GetTempDirectory(name + "/output");
+        {
+            std::ofstream definition(sourcePath / (name + ".zone"));
+            definition << ">game,IW5Xenon\n>language,English\n";
+        }
+
+        auto linked = true;
+        REQUIRE_NOTHROW(linked = Link(name, sourcePath, outputPath));
+        CHECK_FALSE(linked);
+        CHECK_FALSE(fs::exists(outputPath / (name + ".ff")));
+    }
+
+    TEST_CASE("IW5 Xenon fails to link a zone definition with an invalid build time", "[iw5][xbox][system]")
+    {
+        const std::string name = "InvalidBuildTimeIW5Xenon";
+        const auto sourcePath = oat::paths::GetTempDirectory(name + "/source");
+        const auto outputPath = oat::paths::GetTempDirectory(name + "/output");
+        {
+            std::ofstream definition(sourcePath / (name + ".zone"));
+            definition << ">game,IW5Xenon\n>language,english\n>build_time,0x01C0FFEE12345678\n";
+        }
+
+        auto linked = true;
+        REQUIRE_NOTHROW(linked = Link(name, sourcePath, outputPath));
+        CHECK_FALSE(linked);
+        CHECK_FALSE(fs::exists(outputPath / (name + ".ff")));
+    }
+
+    // A definition that only names other targets builds those targets, and no fastfile of its own.
+    TEST_CASE("IW5 Xenon builds the targets a zone definition names", "[iw5][xbox][system]")
+    {
+        const std::string name = "BuildTargetsIW5Xenon";
+        const std::string firstTarget = "BuildTargetsFirstIW5Xenon";
+        const std::string secondTarget = "BuildTargetsSecondIW5Xenon";
+        const auto sourcePath = oat::paths::GetTempDirectory(name + "/source");
+        const auto outputPath = oat::paths::GetTempDirectory(name + "/output");
+        {
+            std::ofstream definition(sourcePath / (name + ".zone"));
+            definition << ">game,IW5Xenon\nbuild," << firstTarget << "\nbuild," << secondTarget << "\n";
+        }
+        for (const auto& target : {firstTarget, secondTarget})
+        {
+            std::ofstream definition(sourcePath / (target + ".zone"));
+            definition << ">game,IW5Xenon\n>language,english\n";
+        }
+
+        REQUIRE(Link(name, sourcePath, outputPath));
+
+        CHECK_FALSE(fs::exists(outputPath / (name + ".ff")));
+        for (const auto& target : {firstTarget, secondTarget})
+        {
+            const auto zonePath = (outputPath / (target + ".ff")).string();
+            REQUIRE(fs::is_regular_file(zonePath));
+            const auto loaded = ZoneLoading::LoadZone(zonePath, std::nullopt);
+            REQUIRE(loaded);
+            CHECK((*loaded)->m_pools.GetTotalAssetCount() == 0u);
+        }
     }
 } // namespace

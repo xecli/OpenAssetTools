@@ -5,12 +5,11 @@
 #include "IObjLoader.h"
 #include "Localize/LocalizeCommon.h"
 #include "SearchPath/OutputPathFilesystem.h"
+#include "Utils/Logging/Log.h"
 
 #include <algorithm>
 #include <cassert>
 #include <charconv>
-#include <format>
-#include <stdexcept>
 #include <unordered_set>
 #include <vector>
 
@@ -35,7 +34,10 @@ namespace
                 }
             }
             if (parsed == GameLanguage::LANGUAGE_NONE)
-                throw std::runtime_error(std::format("Zone \"{}\" has unknown language \"{}\"", context.m_definition->m_name, language->second));
+            {
+                con::error("Zone \"{}\" has unknown language \"{}\"", context.m_definition->m_name, language->second);
+                return nullptr;
+            }
             zone->m_language = parsed;
         }
 
@@ -48,7 +50,10 @@ namespace
             std::uint64_t value = 0u;
             const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value, 16);
             if (text.empty() || error != std::errc() || end != text.data() + text.size())
-                throw std::runtime_error(std::format("Zone \"{}\" has an invalid build time \"{}\"", context.m_definition->m_name, text));
+            {
+                con::error("Zone \"{}\" has an invalid build time \"{}\"", context.m_definition->m_name, text);
+                return nullptr;
+            }
             zone->m_build_time = value;
         }
         return zone;
@@ -106,6 +111,8 @@ namespace zone_creator
     std::unique_ptr<Zone> CreateZoneForDefinition(GameId gameId, ZoneCreationContext& context)
     {
         auto zone = CreateZone(context, gameId);
+        if (!zone)
+            return nullptr;
 
         IgnoreReferencesFromAssets(context);
         IgnoredAssetLookup ignoredAssetLookup(context.m_ignored_assets);

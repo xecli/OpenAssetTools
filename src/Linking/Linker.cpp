@@ -368,14 +368,16 @@ namespace
 
                 PathProjectContext projectContext(paths, projectName);
 
-                const auto zoneDefinition = ReadZoneDefinition(paths, targetName);
+                const auto zoneDefinition = ReadZoneDefinition(paths, currentTarget);
                 if (!zoneDefinition)
                     return false;
 
                 PathGameContext gameContext(paths, projectName, zoneDefinition->m_game);
 
-                // A definition without assets gives an empty fastfile, as games ship them (patch zones without changes).
-                if (!BuildFastFile(paths, projectName, targetName, *zoneDefinition))
+                // A definition without assets gives an empty fastfile, as games ship them (patch zones without changes),
+                // unless it only names other targets to build.
+                const auto onlyNamesTargets = zoneDefinition->m_assets.empty() && !zoneDefinition->m_targets_to_build.empty();
+                if (!onlyNamesTargets && !BuildFastFile(paths, projectName, currentTarget, *zoneDefinition))
                     return false;
 
                 for (const auto& referencedTarget : zoneDefinition->m_targets_to_build)
