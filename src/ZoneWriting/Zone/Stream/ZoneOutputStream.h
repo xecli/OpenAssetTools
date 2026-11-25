@@ -110,7 +110,7 @@ public:
     [[nodiscard]] virtual bool ReusableIsWritten(const void* ptr, std::type_index type) const = 0;
 
     /**
-     * rief Marks data that follows a pointer written to a normal block as following (-1) even when the data is
+     * \brief Marks data that follows a pointer written to a normal block as following (-1) even when the data is
      * written to the temp block, and aliases it at the pointer's own address: the game reads an alias as the address
      * of a pointer, which holds the data's final address once loaded. Only a pointer in temp memory gets an insert
      * pointer (-2). Applies to everything written after the call.
