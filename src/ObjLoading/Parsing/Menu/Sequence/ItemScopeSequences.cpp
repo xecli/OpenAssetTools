@@ -377,7 +377,7 @@ namespace
             const auto value = [&create]
             {
                 auto matcher = create.Or({
-                    create.Type(SimpleParserValueType::STRING),
+                    create.StringChain(),
                     create.Type(SimpleParserValueType::IDENTIFIER),
                     create.Type(SimpleParserValueType::INTEGER),
                     create.Type(SimpleParserValueType::FLOATING_POINT),
@@ -964,23 +964,27 @@ void ItemScopeSequences::AddSequences(const FeatureLevel featureLevel, const boo
                                                              {
                                                                  state->m_current_item->m_owner_draw_flags |= value;
                                                              }));
-    AddSequence(std::make_unique<GenericIntPropertySequence>("dataType",
-                                                             [](const MenuFileParserState* state, const TokenPos&, const int value)
-                                                             {
-                                                                 state->m_current_item->m_data_type = value;
-                                                             }));
-    // Window static flags that have no keyword of their own (written in the stored statement form)
-    AddSequence(std::make_unique<GenericIntPropertySequence>("staticFlags",
-                                                             [](const MenuFileParserState* state, const TokenPos&, const int value)
-                                                             {
-                                                                 state->m_current_item->m_static_flags |= static_cast<unsigned>(value);
-                                                             }));
-    // The stored word of an item type without type data (written in the stored statement form)
-    AddSequence(std::make_unique<GenericIntPropertySequence>("storedTypeData",
-                                                             [](const MenuFileParserState* state, const TokenPos&, const int value)
-                                                             {
-                                                                 state->m_current_item->m_stored_type_data = static_cast<unsigned>(value);
-                                                             }));
+    // Only the converter of IW5 applies these
+    if (featureLevel == FeatureLevel::IW5)
+    {
+        AddSequence(std::make_unique<GenericIntPropertySequence>("dataType",
+                                                                 [](const MenuFileParserState* state, const TokenPos&, const int value)
+                                                                 {
+                                                                     state->m_current_item->m_data_type = value;
+                                                                 }));
+        // Window static flags that have no keyword of their own (written in the stored statement form)
+        AddSequence(std::make_unique<GenericIntPropertySequence>("staticFlags",
+                                                                 [](const MenuFileParserState* state, const TokenPos&, const int value)
+                                                                 {
+                                                                     state->m_current_item->m_static_flags |= static_cast<unsigned>(value);
+                                                                 }));
+        // The stored word of an item type without type data (written in the stored statement form)
+        AddSequence(std::make_unique<GenericIntPropertySequence>("storedTypeData",
+                                                                 [](const MenuFileParserState* state, const TokenPos&, const int value)
+                                                                 {
+                                                                     state->m_current_item->m_stored_type_data = static_cast<unsigned>(value);
+                                                                 }));
+    }
     AddSequence(std::make_unique<SequenceMultiTokenBlock>("enableDvar",
                                                           [](const MenuFileParserState* state, const TokenPos&, std::vector<std::string> value)
                                                           {
@@ -1310,7 +1314,9 @@ void ItemScopeSequences::AddSequences(const FeatureLevel featureLevel, const boo
                                                                         *state->m_current_item, state->m_feature_level, pos);
                                                                     state->m_current_item->m_edit_field_features->m_local_var = value;
                                                                 }));
-    AddSequence(std::make_unique<SequenceEditField>());
+    // Only the converter of IW5 applies the range and the paint offset
+    if (featureLevel == FeatureLevel::IW5)
+        AddSequence(std::make_unique<SequenceEditField>());
     AddSequence(std::make_unique<GenericIntPropertySequence>("maxChars",
                                                              [](const MenuFileParserState* state, const TokenPos& pos, const int value)
                                                              {

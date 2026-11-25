@@ -435,6 +435,31 @@ namespace test::parsing::menu::sequence::item
         REQUIRE(multiValueFeatures->m_string_values == std::vector<std::string>{"5", "0"});
     }
 
+    TEST_CASE("ItemScopeSequences: showDvar joins adjacent strings into one value", "[parsing][sequence][menu]")
+    {
+        ItemSequenceTestsHelper helper(FeatureLevel::IW4, false);
+        const TokenPos pos;
+        helper.Tokens({
+            SimpleParserValue::Identifier(pos, new std::string("showDvar")),
+            SimpleParserValue::Character(pos, '{'),
+            SimpleParserValue::String(pos, new std::string("ui_")),
+            SimpleParserValue::String(pos, new std::string("1")),
+            SimpleParserValue::Character(pos, ';'),
+            SimpleParserValue::String(pos, new std::string("2")),
+            SimpleParserValue::Character(pos, '}'),
+            SimpleParserValue::EndOfFile(pos),
+        });
+
+        const auto result = helper.PerformTest();
+
+        REQUIRE(result);
+        REQUIRE(helper.m_consumed_token_count == 7);
+
+        const auto* item = helper.m_state->m_current_item;
+        REQUIRE(item);
+        REQUIRE(item->m_show_dvar == std::vector<std::string>{"ui_1", "2"});
+    }
+
     TEST_CASE("ItemScopeSequences: Ensure dvar sets edit field properties", "[parsing][sequence][menu]")
     {
         ItemSequenceTestsHelper helper(FeatureLevel::IW4, false);
