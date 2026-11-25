@@ -132,7 +132,14 @@ namespace
             out.push_back(static_cast<char>((value >> (8u * i)) & 0xFFu));
     }
 
-    std::string XmaFile(const bool withRecord, const std::uint8_t recordSampleType = 4u, const bool withData = true)
+    // An XMA2 RIFF WAVE file of one 2048-byte packet (one block), or of two packets with a frame running on from the first
+    // when chained. An encoder file (no record chunk) has the seek table xma2encode writes: the samples encoded at the end
+    // of each block.
+    std::string XmaFile(const bool withRecord,
+                        const std::uint8_t recordSampleType = 4u,
+                        const bool withData = true,
+                        const std::uint32_t bytesPerBlock = 2048u,
+                        const bool chained = false)
     {
         std::string format;
         PutLe(format, 0x166u, 2u);
@@ -145,15 +152,16 @@ namespace
         PutLe(format, 1u, 2u); // streams
         PutLe(format, 4u, 4u);
         PutLe(format, 44100u, 4u); // samples encoded
-        PutLe(format, 2048u, 4u);
+        PutLe(format, bytesPerBlock, 4u);
         PutLe(format, 0u, 4u);
         PutLe(format, 44100u, 4u); // play length
         PutLe(format, 0u, 12u);
         PutLe(format, 0u, 0u);
         format.resize(52u, '\0');
+        format[50] = chained ? '\x02' : '\x01'; // block count
 
         // One packet: frames start right after the header; a frame of 100 bits, one of 200 bits, then the end.
-        std::string data(withData ? 2048u : 0u, '\0');
+        std::string data(withData ? (chained ? 4096u : 2048u) : 0u, '\0');
         const auto putBits = [&data](const unsigned at, const unsigned value, const unsigned count)
         {
             for (auto i = 0u; i < count; i++)
@@ -166,6 +174,9 @@ namespace
         {
             putBits(32u, 100u, 15u);
             putBits(132u, 200u, 15u);
+            // The second packet's header: its first frame starts 40 bits in, so a frame ran on from the first packet.
+            if (chained)
+                putBits(2048u * 8u + 6u, 40u, 15u);
         }
 
         std::string body = "WAVEfmt ";
@@ -173,7 +184,7 @@ namespace
         body += format;
         body += "seek";
         PutLe(body, 4u, 4u);
-        body += std::string("\0\0\0\x01", 4u);
+        body += withRecord ? std::string("\0\0\0\x01", 4u) : std::string("\0\0\xAC\x44", 4u);
         if (withRecord)
         {
             body += "iw5r";
@@ -292,6 +303,20 @@ TEST_CASE("LoaderLoadedSoundIW5Xenon: Does not look for a .wav file", "[iw5xenon
     CHECK_FALSE(result.HasBeenSuccessful());
     CHECK_FALSE(result.HasTakenAction());
     CHECK(zone.m_pools.GetAsset(ASSET_TYPE_LOADED_SOUND, "test/loaded") == nullptr);
+}
+
+// 64 KB blocks froze the console on a looped weapon sound; frames running on from one 2 KB packet into the next are the
+// same encoding. Encoder files of either kind are refused; files with the record chunk (from the Unlinker) are not checked.
+TEST_CASE("LoaderLoadedSoundIW5Xenon: Refuses encoder files with blocks other than 2 KB or chained packets", "[iw5xenon][sound][loading]")
+{
+    Zone blockZone("MockZone", 0, GameId::IW5XENON, GamePlatform::XBOX);
+    CHECK_FALSE(LoadXma(blockZone, XmaFile(false, 4u, true, 65536u)));
+
+    Zone chainZone("MockZone", 0, GameId::IW5XENON, GamePlatform::XBOX);
+    CHECK_FALSE(LoadXma(chainZone, XmaFile(false, 4u, true, 2048u, true)));
+
+    Zone recordZone("MockZone", 0, GameId::IW5XENON, GamePlatform::XBOX);
+    CHECK(LoadXma(recordZone, XmaFile(true, 4u, true, 65536u)));
 }
 
 TEST_CASE("LoaderLoadedSoundIW5Xenon: Fails on a record with data whose sample type is not XMA", "[iw5xenon][sound][loading]")

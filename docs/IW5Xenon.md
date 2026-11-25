@@ -174,6 +174,26 @@ Sound alias lists load from `soundaliases/<name>.csv` as `Unlinker` dumps it (on
 variant). Loaded sounds load from `sound/<name>.xma`, a RIFF XMA2 file. The game plays loaded sounds only as XMA, so
 a file or record in another format is refused.
 
+Encode new sounds with the Xbox 360 SDK's `xma2encode` in 2 KB blocks:
+
+```
+xma2encode in.wav /TargetFile out.xma /Quality 60 /BlockSize 2
+```
+
+With the default 64 KB blocks, frames run on from one 2 KB packet into the next; the console froze on a looped weapon
+sound encoded that way, while 2 KB blocks (each packet decodes on its own) play. Files written by the Unlinker carry
+the stock record (`iw5r` chunk) and are taken as they are; an encoder file (no record) is checked:
+
+| Code | Check | |
+|---|---|---|
+| `[sound.blockSize]` | the format's bytes per block is not 2048 | error |
+| `[sound.packetChain]` | a packet after the first starts mid-frame | error |
+| `[sound.dataSize]` | the data is not whole 2048-byte packets, or does not fill the format's block count | error |
+| `[sound.seek]` | the seek table does not have one ascending entry per block ending at the samples encoded | error |
+| `[sound.streams]` | more than one stream or two channels (no stock loaded sound has this) | warning |
+| `[sound.sampleRate]` | outside 8000 to 48200 Hz (stock: 11025 to 48197) | warning |
+| `[sound.size]` | data above 512 KB (the largest stock loaded sound is 438 KB) | warning |
+| `[sound.loopPoints]` | the file has loop points; they are not used (looped sounds play from the first frame to the last) | warning |
 
 ## MapPackager
 
