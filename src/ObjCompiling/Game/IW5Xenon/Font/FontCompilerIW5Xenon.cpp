@@ -23,7 +23,9 @@
 #include <cstring>
 #include <filesystem>
 #include <format>
+#include <iterator>
 #include <nlohmann/json.hpp>
+#include <string_view>
 #include <optional>
 #include <stb_image.h>
 #include <utility>
@@ -60,6 +62,21 @@ namespace fs = std::filesystem;
 // them in the line; it adds to yOffset and leaves the glyphs kept from a stock font (below 0x20) where they are.
 // The optional "keptGlyphsOffsetY" field moves those kept glyphs instead, in pixels (positive is down), so the button
 // icons can be lined up with the scaled text.
+//
+// Stock fonts do not centre their text: each puts its baseline a fixed distance above the line origin (4 to 8 px), so
+// "centerScaled" cannot match them. The optional "alignTo" field names the stock font to match instead: after baking,
+// the TrueType glyphs move so the median bottom of the flat capitals equals the stock font's. It replaces centerScaled.
+//
+// The optional "matchAdvanceOf" field lists characters (typically "0123456789:") that take the advance of the stock font
+// ("alignTo", else "keepGlyphsFrom") with their ink centred in it, so numbers laid out by width keep the stock layout.
+//
+// The optional "fallbackFile" field names a second TrueType file for the letters the main file lacks (a display face
+// without digits), baked at the same render height and offset.
+//
+// Every compiled font is compared with the stock font it replaces ("alignTo", "keepGlyphsFrom", or the font of the same
+// name in a loaded zone): one metrics line, and a warning with a stable code ([font.capBottom], [font.advance],
+// ...) for each rule broken. "metricsCheck" is "warn" (the default), "error" (refuse the font) or "off". A letter of
+// 0x21-0x7E that has ink in the stock font and none in the compiled one is always an error ([font.emptyGlyph]).
 namespace
 {
     constexpr auto REQUIRED_GLYPH_START = 0x20;
@@ -540,6 +557,14 @@ namespace
         return true;
     }
 
+    // How a replacement font that differs from its stock font is reported (see CheckAgainstStock).
+    enum class MetricsCheck : std::uint8_t
+    {
+        OFF,
+        WARN,
+        FAIL, // "error" in the JSON
+    };
+
     // The options of the Xbox 360 font JSON beyond the IW5 ones.
     struct FontOptions
     {
@@ -549,6 +574,10 @@ namespace
         bool centerScaled = false;
         int keptGlyphsOffsetY = 0;
         std::vector<std::pair<unsigned, std::string>> glyphImages;
+        std::optional<std::string> alignTo;
+        std::string matchAdvanceOf;
+        std::optional<std::string> fallbackFile;
+        MetricsCheck metricsCheck = MetricsCheck::WARN;
     };
 
     // The glyph order of the stock fonts: 0x20 to 0x7F first, at their index (the game looks them up directly), then the
@@ -722,6 +751,249 @@ namespace
         return context.AddAsset(std::move(registration));
     }
 
+    // The letters of 0x21-0xFF the TrueType file has no glyph for.
+    std::vector<unsigned> MissingLetters(const unsigned char* fontData)
+    {
+        std::vector<unsigned> missing;
+        stbtt_fontinfo f;
+        if (!stbtt_InitFont(&f, fontData, 0))
+            return missing;
+        for (auto letter = REQUIRED_GLYPH_START + 1; letter <= OPTIONAL_GLYPH_END_INCLUSIVE; letter++)
+        {
+            if (stbtt_FindGlyphIndex(&f, letter) <= 0)
+                missing.emplace_back(static_cast<unsigned>(letter));
+        }
+        return missing;
+    }
+
+    std::string LetterList(const std::vector<unsigned>& letters, const size_t limit = 24u)
+    {
+        std::string text;
+        for (auto i = 0u; i < letters.size() && i < limit; i++)
+        {
+            if (!text.empty())
+                text += ' ';
+            const auto letter = letters[i];
+            text += letter > 0x20 && letter < 0x7F ? std::string(1, static_cast<char>(letter)) : std::format("0x{:02X}", letter);
+        }
+        if (letters.size() > limit)
+            text += std::format(" (+{} more)", letters.size() - limit);
+        return text;
+    }
+
+    // Bakes the letters the main file lacks from the fallback file at the same render height and offset, and stacks
+    // its texels below the main atlas. The main glyphs keep their texels; t coordinates follow the taller texture.
+    // Letters the fallback lacks too go to stillMissing. nullptr when no letter was added or the baking failed.
+    std::unique_ptr<image::Texture> AddFallbackGlyphs(const image::Texture& baked,
+                                                      std::vector<Glyph>& glyphs,
+                                                      const unsigned char* fallbackData,
+                                                      const std::vector<unsigned>& letters,
+                                                      const float renderHeight,
+                                                      const int yOffset,
+                                                      std::vector<unsigned>& stillMissing)
+    {
+        std::vector<Glyph> extra;
+        const auto fallbackMissing = MissingLetters(fallbackData);
+        for (const auto letter : letters)
+        {
+            if (std::ranges::find(fallbackMissing, letter) != fallbackMissing.end())
+            {
+                stillMissing.emplace_back(letter);
+                continue;
+            }
+            Glyph glyph{};
+            glyph.letter = static_cast<decltype(Glyph::letter)>(letter);
+            extra.emplace_back(glyph);
+        }
+        // Nothing to add (the fallback lacks them all): the caller keeps the main atlas.
+        if (extra.empty())
+            return nullptr;
+
+        const auto fallback = font::BakeAlphaTextureAtHeight(fallbackData, renderHeight, yOffset, extra);
+        if (!fallback || fallback->GetWidth() != baked.GetWidth())
+            return nullptr;
+
+        const auto width = baked.GetWidth();
+        const auto topHeight = baked.GetHeight();
+        const auto height = topHeight + fallback->GetHeight();
+        auto texture = image::Texture::CreateForType(image::TextureType::T_2D, &image::format::A8, width, height, 1, false);
+        texture->Allocate();
+        std::memcpy(texture->GetBufferForMipLevel(0), baked.GetBufferForMipLevel(0), static_cast<size_t>(width) * topHeight);
+        std::memcpy(texture->GetBufferForMipLevel(0) + static_cast<size_t>(width) * topHeight,
+                    fallback->GetBufferForMipLevel(0),
+                    static_cast<size_t>(width) * fallback->GetHeight());
+
+        const auto top = static_cast<float>(topHeight) / static_cast<float>(height);
+        const auto bottom = static_cast<float>(fallback->GetHeight()) / static_cast<float>(height);
+        for (auto& glyph : glyphs)
+        {
+            glyph.t0 *= top;
+            glyph.t1 *= top;
+        }
+        for (auto& e : extra)
+        {
+            e.t0 = top + e.t0 * bottom;
+            e.t1 = top + e.t1 * bottom;
+            for (auto& glyph : glyphs)
+            {
+                if (glyph.letter == e.letter)
+                    glyph = e;
+            }
+        }
+        return texture;
+    }
+
+    // Moves the TrueType glyphs (0x20 and above) by dy pixels. False when a glyph would leave the int8 range.
+    bool MoveGlyphs(std::vector<Glyph>& glyphs, const int dy)
+    {
+        for (const auto& glyph : glyphs)
+        {
+            if (glyph.letter >= REQUIRED_GLYPH_START && !font::FitsIn<decltype(Glyph::y0)>(glyph.y0 + dy))
+                return false;
+        }
+        for (auto& glyph : glyphs)
+        {
+            if (glyph.letter >= REQUIRED_GLYPH_START)
+                glyph.y0 = static_cast<decltype(Glyph::y0)>(glyph.y0 + dy);
+        }
+        return true;
+    }
+
+    // Gives the listed characters the stock advance and centres their ink in it. Returns the characters the stock
+    // font or the compiled font lacks.
+    std::vector<unsigned> MatchAdvances(std::vector<Glyph>& glyphs, const StockGlyphs& stock, const std::string& characters)
+    {
+        std::vector<unsigned> skipped;
+        for (const auto c : characters)
+        {
+            const auto letter = static_cast<unsigned char>(c);
+            const auto* reference = font::FindGlyph(stock.glyphs, letter);
+            const auto glyph = std::ranges::find_if(glyphs,
+                                                    [letter](const Glyph& g)
+                                                    {
+                                                        return g.letter == letter;
+                                                    });
+            if (!reference || glyph == glyphs.end())
+            {
+                skipped.emplace_back(letter);
+                continue;
+            }
+            glyph->dx = reference->dx;
+            const auto x0 = (static_cast<int>(reference->dx) - static_cast<int>(glyph->pixelWidth)) / 2;
+            glyph->x0 = static_cast<decltype(Glyph::x0)>(std::clamp(x0, -128, 127));
+        }
+        return skipped;
+    }
+
+    std::string MetricsLine(const font::FontMetrics& m)
+    {
+        auto digits = 0;
+        for (const auto d : m.digitAdvance)
+            digits += d;
+        return std::format("capTop {} capBottom {} lineTop {} lineBottom {} digits {} upper {} lower {} space {}",
+                           m.capTop,
+                           m.capBottom,
+                           m.lineTop,
+                           m.lineBottom,
+                           digits,
+                           m.upperAdvanceSum,
+                           m.lowerAdvanceSum,
+                           m.spaceAdvance);
+    }
+
+    // Compares the compiled TrueType glyphs with the stock font they replace and reports each rule they break with a
+    // stable code. Returns false when the font must not be written: a letter of 0x21-0x7E with ink in the stock font has
+    // none in the compiled one (always, unless the check is off), or any rule with "metricsCheck": "error".
+    bool CheckAgainstStock(const Font& font, const std::vector<Glyph>& glyphs, const StockGlyphs& stock, const std::string& stockName, const MetricsCheck mode)
+    {
+        if (mode == MetricsCheck::OFF)
+            return true;
+
+        std::vector<Glyph> ours, theirs;
+        for (const auto& g : glyphs)
+            if (g.letter >= REQUIRED_GLYPH_START)
+                ours.emplace_back(g);
+        for (const auto& g : stock.glyphs)
+            if (g.letter >= REQUIRED_GLYPH_START)
+                theirs.emplace_back(g);
+        const auto a = font::MeasureFontMetrics(ours);
+        const auto b = font::MeasureFontMetrics(theirs);
+        con::info(R"(Font "{}": {} (stock "{}": {}))", font.fontName, MetricsLine(a), stockName, MetricsLine(b));
+
+        auto ok = true;
+        auto rules = 0u;
+        const auto report = [&](const std::string_view code, const std::string& text)
+        {
+            rules++;
+            if (mode == MetricsCheck::FAIL)
+            {
+                con::error(R"([font.{}] Font "{}": {})", code, font.fontName, text);
+                ok = false;
+            }
+            else
+                con::warn(R"([font.{}] Font "{}": {})", code, font.fontName, text);
+        };
+
+        std::vector<unsigned> empty;
+        for (const auto& reference : theirs)
+        {
+            if (reference.letter < 0x21 || reference.letter > 0x7E || !font::HasInk(&reference))
+                continue;
+            if (!font::HasInk(font::FindGlyph(ours, reference.letter)))
+                empty.emplace_back(reference.letter);
+        }
+        if (!empty.empty())
+        {
+            con::error(R"([font.emptyGlyph] Font "{}": no ink for {} (stock "{}" has them). Use "fallbackFile" or another typeface.)",
+                       font.fontName,
+                       LetterList(empty),
+                       stockName);
+            ok = false;
+        }
+
+        if (a.hasCaps && b.hasCaps)
+        {
+            if (std::abs(a.capBottom - b.capBottom) > 1)
+                report("capBottom",
+                       std::format(R"(capitals end {} px {} than in stock ({}, stock {}); text sits {}. Use "alignTo".)",
+                                   std::abs(a.capBottom - b.capBottom),
+                                   a.capBottom > b.capBottom ? "lower" : "higher",
+                                   a.capBottom,
+                                   b.capBottom,
+                                   a.capBottom > b.capBottom ? "low" : "high"));
+            const auto capTolerance = std::max(1, static_cast<int>(std::lround(0.05 * font.pixelHeight)));
+            if (std::abs(a.capTop - b.capTop) > capTolerance)
+                report("capTop", std::format("capitals start at {} (stock {}); cap height {} against {}.", a.capTop, b.capTop, a.capBottom - a.capTop, b.capBottom - b.capTop));
+        }
+        if (a.lineBottom > b.lineBottom + 1)
+            report("lineBottom", std::format("glyphs reach {} px below stock ({}, stock {}); rows sized for stock clip them.", a.lineBottom - b.lineBottom, a.lineBottom, b.lineBottom));
+        if (a.lineTop < b.lineTop - 1)
+            report("lineTop", std::format("glyphs reach {} px above stock ({}, stock {}).", b.lineTop - a.lineTop, a.lineTop, b.lineTop));
+
+        std::vector<unsigned> digits;
+        for (auto d = 0; d < 10; d++)
+            if (a.hasDigit[d] && b.hasDigit[d] && std::abs(a.digitAdvance[d] - b.digitAdvance[d]) > 1)
+                digits.emplace_back(static_cast<unsigned>('0' + d));
+        if (!digits.empty())
+            report("advance",
+                   std::format(R"(digit advances differ from stock by more than 1 px ({}); right-aligned and fixed-layout numbers move. Use "matchAdvanceOf".)",
+                               LetterList(digits)));
+        const auto percent = [](const int x, const int y)
+        {
+            return y ? std::lround(100.0 * (x - y) / y) : 0L;
+        };
+        if (b.upperAdvanceSum && std::abs(percent(a.upperAdvanceSum, b.upperAdvanceSum)) > 10)
+            report("width", std::format("capitals are {}% {} than stock ({}, stock {}).", std::abs(percent(a.upperAdvanceSum, b.upperAdvanceSum)), a.upperAdvanceSum < b.upperAdvanceSum ? "narrower" : "wider", a.upperAdvanceSum, b.upperAdvanceSum));
+        if (b.lowerAdvanceSum && std::abs(percent(a.lowerAdvanceSum, b.lowerAdvanceSum)) > 10)
+            report("width", std::format("lower case is {}% {} than stock ({}, stock {}).", std::abs(percent(a.lowerAdvanceSum, b.lowerAdvanceSum)), a.lowerAdvanceSum < b.lowerAdvanceSum ? "narrower" : "wider", a.lowerAdvanceSum, b.lowerAdvanceSum));
+        if (std::abs(a.spaceAdvance - b.spaceAdvance) > 1)
+            report("space", std::format("space advance {} (stock {}).", a.spaceAdvance, b.spaceAdvance));
+
+        if (rules && mode == MetricsCheck::WARN)
+            con::warn(R"(Font "{}": {} metric difference(s) from stock "{}"; set "metricsCheck": "error" to refuse them or "off" to silence them)", font.fontName, rules, stockName);
+        return ok;
+    }
+
     class FontCompiler final : public AssetCreator<AssetFont>
     {
     public:
@@ -771,6 +1043,31 @@ namespace
                 if (!(options.glyphScale > 0.0f))
                 {
                     con::error(R"(Font "{}": "glyphScale" must be greater than 0)", assetName);
+                    return AssetCreationResult::Failure();
+                }
+                if (jRoot.contains("alignTo"))
+                    options.alignTo = jRoot.at("alignTo").get<std::string>();
+                options.matchAdvanceOf = jRoot.value("matchAdvanceOf", std::string());
+                if (jRoot.contains("fallbackFile"))
+                    options.fallbackFile = jRoot.at("fallbackFile").get<std::string>();
+                const auto metricsCheck = jRoot.value("metricsCheck", std::string("warn"));
+                if (metricsCheck == "off")
+                    options.metricsCheck = MetricsCheck::OFF;
+                else if (metricsCheck == "error")
+                    options.metricsCheck = MetricsCheck::FAIL;
+                else if (metricsCheck != "warn")
+                {
+                    con::error(R"(Font "{}": "metricsCheck" must be "warn", "error" or "off")", assetName);
+                    return AssetCreationResult::Failure();
+                }
+                if (options.alignTo && options.centerScaled)
+                {
+                    con::error(R"(Font "{}": "alignTo" replaces "centerScaled"; give only one)", assetName);
+                    return AssetCreationResult::Failure();
+                }
+                if (!options.matchAdvanceOf.empty() && !options.alignTo && !options.keepGlyphsFrom)
+                {
+                    con::error(R"(Font "{}": "matchAdvanceOf" needs a stock font ("alignTo" or "keepGlyphsFrom"))", assetName);
                     return AssetCreationResult::Failure();
                 }
                 if (jRoot.contains("glyphImages"))
@@ -876,8 +1173,99 @@ namespace
             auto texture = font::BakeAlphaTextureAtHeight(fontData.data(), renderHeight, bakedYOffset, glyphs);
             if (!texture)
             {
-                PrintError(font, std::format("Failed to bake font alpha texture: {}", jFont.file));
+                PrintError(font,
+                           std::format("Failed to bake font alpha texture: {} (a glyph may be too large for the font format: offsets -128..127, sizes "
+                                       "and advances 0..255; check fontSize)",
+                                       jFont.file));
                 return false;
+            }
+
+            // Letters the TrueType file lacks: baked from the fallback file, or reported.
+            auto missing = MissingLetters(fontData.data());
+            if (options.fallbackFile && !missing.empty())
+            {
+                const auto fallbackFile = m_search_path.Open(*options.fallbackFile);
+                if (!fallbackFile.IsOpen())
+                {
+                    PrintError(font, std::format("Failed to open fallback font file: {}", *options.fallbackFile));
+                    return false;
+                }
+                std::vector<unsigned char> fallbackData(static_cast<size_t>(fallbackFile.m_length));
+                fallbackFile.m_stream->read(reinterpret_cast<char*>(fallbackData.data()), fallbackFile.m_length);
+
+                std::vector<unsigned> stillMissing;
+                auto merged = AddFallbackGlyphs(*texture, glyphs, fallbackData.data(), missing, renderHeight, bakedYOffset, stillMissing);
+                if (merged)
+                {
+                    std::vector<unsigned> baked;
+                    std::ranges::copy_if(missing,
+                                         std::back_inserter(baked),
+                                         [&stillMissing](const unsigned letter)
+                                         {
+                                             return std::ranges::find(stillMissing, letter) == stillMissing.end();
+                                         });
+                    con::info(R"(Font "{}": {} glyph(s) baked from fallback "{}": {})", font.fontName, baked.size(), *options.fallbackFile, LetterList(baked));
+                    texture = std::move(merged);
+                }
+                else if (stillMissing.size() != missing.size())
+                {
+                    PrintError(font, std::format("Failed to bake the fallback glyphs from {}", *options.fallbackFile));
+                    return false;
+                }
+                missing = std::move(stillMissing);
+            }
+            std::vector<unsigned> missingPrintable;
+            std::ranges::copy_if(missing,
+                                 std::back_inserter(missingPrintable),
+                                 [](const unsigned letter)
+                                 {
+                                     return letter <= 0x7E;
+                                 });
+            if (!missingPrintable.empty())
+                con::warn(R"([font.missingGlyph] Font "{}": {} has no glyph for {}; they draw as gaps. Use "fallbackFile" or another typeface.)",
+                          font.fontName,
+                          options.fallbackFile ? std::format("{} (and its fallback)", jFont.file) : jFont.file,
+                          LetterList(missingPrintable));
+            if (missing.size() > missingPrintable.size())
+                con::info(R"(Font "{}": {} letter(s) of 0x80-0xFF have no glyph)", font.fontName, missing.size() - missingPrintable.size());
+
+            if (options.alignTo || !options.matchAdvanceOf.empty())
+            {
+                const auto& referenceName = options.alignTo ? *options.alignTo : *options.keepGlyphsFrom;
+                std::string error;
+                const auto reference = LoadStockGlyphs(referenceName, StockUse::METRICS, m_search_path, error);
+                if (!reference)
+                {
+                    PrintError(font, std::format("cannot read the metrics of stock font \"{}\": {}", referenceName, error));
+                    return false;
+                }
+                if (options.alignTo)
+                {
+                    std::vector<Glyph> theirs;
+                    for (const auto& g : reference->glyphs)
+                        if (g.letter >= REQUIRED_GLYPH_START)
+                            theirs.emplace_back(g);
+                    const auto ours = font::MeasureFontMetrics(glyphs);
+                    const auto target = font::MeasureFontMetrics(theirs);
+                    if (!ours.hasCaps || !target.hasCaps)
+                    {
+                        PrintError(font, std::format(R"("alignTo": the font or stock "{}" has none of the capitals {} with ink)", referenceName, font::FLAT_CAPITALS));
+                        return false;
+                    }
+                    const auto dy = target.capBottom - ours.capBottom;
+                    if (!MoveGlyphs(glyphs, dy))
+                    {
+                        PrintError(font, std::format(R"("alignTo": moving the glyphs by {} px leaves the font format's range)", dy));
+                        return false;
+                    }
+                    con::info(R"(Font "{}": glyphs moved by {} px so the capitals end where stock "{}" ends them ({}))", font.fontName, dy, referenceName, target.capBottom);
+                }
+                if (!options.matchAdvanceOf.empty())
+                {
+                    const auto skipped = MatchAdvances(glyphs, *reference, options.matchAdvanceOf);
+                    if (!skipped.empty())
+                        con::warn(R"([font.matchAdvance] Font "{}": "matchAdvanceOf" skipped {} (not in both fonts))", font.fontName, LetterList(skipped));
+                }
             }
             {
                 image::TextureConverter converter(texture.get(), &image::format::B8_G8_R8_A8);
@@ -947,6 +1335,25 @@ namespace
                     PrintError(font, std::format("glyph image \"{}\": {}", imageFileName, error));
                     return false;
                 }
+            }
+
+            // The stock font this one replaces: "alignTo" or "keepGlyphsFrom", else the font of the same name in a loaded
+            // zone. "fitWidthTo" is only a width target and can name any font, so it is not compared against.
+            {
+                std::optional<std::string> stockName = options.alignTo ? options.alignTo : options.keepGlyphsFrom;
+                std::string error;
+                std::optional<StockGlyphs> stock;
+                if (stockName)
+                    stock = LoadStockGlyphs(*stockName, StockUse::METRICS, m_search_path, error);
+                else if ((stock = LoadStockGlyphsFromZone(font.fontName, StockUse::METRICS, error)))
+                    stockName = font.fontName;
+                if (stock)
+                {
+                    if (!CheckAgainstStock(font, glyphs, *stock, *stockName, options.metricsCheck))
+                        return false;
+                }
+                else if (options.metricsCheck != MetricsCheck::OFF)
+                    con::info(R"(Font "{}": no stock font to compare with (name one with "alignTo" or load the zone that has it))", font.fontName);
             }
 
             font.glyphCount = static_cast<decltype(Font::glyphCount)>(glyphs.size());

@@ -7,6 +7,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <stb_truetype.h>
 #include <vector>
@@ -16,6 +17,13 @@
 namespace font
 {
     constexpr unsigned BAKED_TEXTURE_WIDTH = 256;
+
+    // Whether a value fits the integer type of a glyph field.
+    template<typename TField, typename TValue> bool FitsIn(const TValue value)
+    {
+        return static_cast<long long>(value) >= static_cast<long long>(std::numeric_limits<TField>::min())
+               && static_cast<long long>(value) <= static_cast<long long>(std::numeric_limits<TField>::max());
+    }
 
     template<typename TGlyph>
     unsigned GetBakedTextureHeight(const stbtt_fontinfo& f, const float scale, const std::vector<TGlyph>& glyphs, const unsigned textureWidth)
@@ -105,9 +113,15 @@ namespace font
                 y = bottomY;
             }
 
+            // The glyph fields are narrow (int8 offsets, uint8 sizes and advance); a value outside them would wrap.
+            const auto dx = std::lround(scale * static_cast<float>(advance));
+            if (!FitsIn<decltype(TGlyph::x0)>(x0) || !FitsIn<decltype(TGlyph::y0)>(y0 + yOffset) || !FitsIn<decltype(TGlyph::dx)>(dx)
+                || !FitsIn<decltype(TGlyph::pixelWidth)>(glyphWidth) || !FitsIn<decltype(TGlyph::pixelHeight)>(glyphHeight))
+                return nullptr;
+
             glyph.x0 = static_cast<decltype(TGlyph::x0)>(x0);
             glyph.y0 = static_cast<decltype(TGlyph::y0)>(y0 + yOffset);
-            glyph.dx = static_cast<decltype(TGlyph::dx)>(std::round(scale * static_cast<float>(advance)));
+            glyph.dx = static_cast<decltype(TGlyph::dx)>(dx);
 
             // Glyph index 0 means no glyph found in font
             if (fontGlyphIndex > 0)
@@ -152,5 +166,86 @@ namespace font
     std::unique_ptr<image::Texture> BakeAlphaTexture(const unsigned char* fontData, const unsigned fontSize, const int yOffset, std::vector<TGlyph>& glyphs)
     {
         return BakeAlphaTextureAtHeight(fontData, static_cast<float>(fontSize), yOffset, glyphs);
+    }
+
+    // The vertical and horizontal metrics a replacement font is compared on (y grows downwards, 0 is the line origin).
+    // "Flat capitals" are capitals without overshoot; cap values are medians over those the font has with ink.
+    struct FontMetrics
+    {
+        bool hasCaps = false;
+        int capTop = 0;     // median y0 of the flat capitals
+        int capBottom = 0;  // median y0 + pixelHeight of the flat capitals (the baseline)
+        int lineTop = 0;    // minimum y0 over 0x21-0x7E
+        int lineBottom = 0; // maximum y0 + pixelHeight over 0x21-0x7E
+        int digitAdvance[10]{};
+        bool hasDigit[10]{};
+        int upperAdvanceSum = 0; // dx over A-Z
+        int lowerAdvanceSum = 0; // dx over a-z
+        int spaceAdvance = 0;    // dx of 0x20
+    };
+
+    constexpr char FLAT_CAPITALS[] = "HEFTIZXLKNM";
+
+    template<typename TGlyph> const TGlyph* FindGlyph(const std::vector<TGlyph>& glyphs, const unsigned letter)
+    {
+        const auto it = std::ranges::find_if(glyphs,
+                                             [letter](const TGlyph& g)
+                                             {
+                                                 return g.letter == letter;
+                                             });
+        return it == glyphs.end() ? nullptr : &*it;
+    }
+
+    template<typename TGlyph> bool HasInk(const TGlyph* glyph)
+    {
+        return glyph && glyph->pixelWidth > 0 && glyph->pixelHeight > 0;
+    }
+
+    template<typename TGlyph> FontMetrics MeasureFontMetrics(const std::vector<TGlyph>& glyphs)
+    {
+        FontMetrics m;
+        std::vector<int> tops, bottoms;
+        for (const auto* c = FLAT_CAPITALS; *c; c++)
+        {
+            const auto* g = FindGlyph(glyphs, static_cast<unsigned char>(*c));
+            if (!HasInk(g))
+                continue;
+            tops.push_back(g->y0);
+            bottoms.push_back(g->y0 + g->pixelHeight);
+        }
+        if (!tops.empty())
+        {
+            std::ranges::sort(tops);
+            std::ranges::sort(bottoms);
+            m.hasCaps = true;
+            m.capTop = tops[tops.size() / 2];
+            m.capBottom = bottoms[bottoms.size() / 2];
+        }
+
+        auto first = true;
+        for (const auto& g : glyphs)
+        {
+            if (g.letter < 0x21 || g.letter > 0x7E || !HasInk(&g))
+                continue;
+            m.lineTop = first ? g.y0 : std::min<int>(m.lineTop, g.y0);
+            m.lineBottom = first ? g.y0 + g.pixelHeight : std::max<int>(m.lineBottom, g.y0 + g.pixelHeight);
+            first = false;
+        }
+
+        for (auto d = 0; d < 10; d++)
+        {
+            const auto* g = FindGlyph(glyphs, static_cast<unsigned>('0' + d));
+            m.hasDigit[d] = HasInk(g);
+            m.digitAdvance[d] = g ? g->dx : 0;
+        }
+        for (auto c = 'A'; c <= 'Z'; c++)
+            if (const auto* g = FindGlyph(glyphs, static_cast<unsigned>(c)))
+                m.upperAdvanceSum += g->dx;
+        for (auto c = 'a'; c <= 'z'; c++)
+            if (const auto* g = FindGlyph(glyphs, static_cast<unsigned>(c)))
+                m.lowerAdvanceSum += g->dx;
+        if (const auto* g = FindGlyph(glyphs, 0x20u))
+            m.spaceAdvance = g->dx;
+        return m;
     }
 } // namespace font

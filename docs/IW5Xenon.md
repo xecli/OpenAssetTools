@@ -89,6 +89,42 @@ the line. It adds to `yOffset` (which can move them further, in pixels, negative
 kept from a stock font where they are. `keptGlyphsOffsetY` (pixels, positive is down) moves those kept glyphs instead,
 for example to line the button icons up with the centre of scaled text.
 
+Stock fonts do not centre their text: each puts its baseline a fixed distance above the line origin (4 px for smallFont,
+5 for normalFont, 8 for hudBigFont), and menu rows, HUD dividers and icons are laid out around that. `centerScaled`
+cannot reproduce it. Prefer `"alignTo": "<stock font>"`: after baking, the TrueType glyphs move so that the median bottom
+of the flat capitals (H E F T I Z X L K N M) equals the stock font's. It replaces `centerScaled` (giving both is an
+error), and the glyphs kept with `keepGlyphsFrom` then keep their stock relation to the text, so `keptGlyphsOffsetY` is
+normally not needed. `"matchAdvanceOf": "0123456789:"` gives the listed characters the stock font's advance (from
+`alignTo`, else `keepGlyphsFrom`) with their ink centred in it, so numbers laid out by width (ammo counts, timers, scores)
+keep the stock layout even when the typeface is narrower or wider. `"fallbackFile": "fonts/<other>.ttf"` bakes the
+letters the main file lacks (a display face without digits, say) from a second TrueType file at the same render height
+and offset; the Linker lists the letters it took from it.
+
+### Checks against the stock font
+
+Every compiled font is compared with the stock font it replaces: the one named by `alignTo` or `keepGlyphsFrom`, else
+the font of the same name in a loaded fastfile (`fitWidthTo` is only a width target and is not compared against). The Linker prints one metrics line per font (ours, then
+stock), and a warning with a stable code for each rule broken, so a build log can be searched for them:
+
+| Code | Rule (relative to the stock font) |
+|---|---|
+| `[font.emptyGlyph]` | A letter of 0x21-0x7E with ink in the stock font has none in the compiled font. Always an error. |
+| `[font.missingGlyph]` | The TrueType file (and its fallback) has no glyph for a letter of 0x21-0x7E. |
+| `[font.capBottom]` | The capitals end more than 1 px from where stock ends them (text sits high or low). |
+| `[font.capTop]` | The capitals start more than max(1, 5% of `fontSize`) px from stock. |
+| `[font.lineBottom]`, `[font.lineTop]` | Glyphs reach more than 1 px below or above the stock glyphs (rows sized for stock clip them). |
+| `[font.advance]` | A digit's advance differs by more than 1 px (right-aligned and fixed-layout numbers move). |
+| `[font.width]` | The capitals or the lower case together are more than 10% narrower or wider. |
+| `[font.space]` | The space advance differs by more than 1 px. |
+
+`"metricsCheck"` is `"warn"` (the default), `"error"` (refuse the font on any rule) or `"off"`. The glyph fields are
+narrow (offsets -128 to 127, sizes and advances 0 to 255); a `fontSize` whose glyphs would not fit fails the bake instead
+of wrapping.
+
+Choose the typeface first: the width rules and the vertical rules cannot both be met by scaling a face whose proportions
+differ much from the stock face. A face whose capitals advance (sum over A-Z) per pixel of cap height is within about 15%
+of the stock font's fits; much narrower faces need `matchAdvanceOf` at least for the digits.
+
 The optional field `glyphImages` replaces the texels of glyphs with PNG files on the search path, for example custom
 button icons: `"glyphImages": {"1": "images/icons/a.png", "18": "images/icons/lt.png"}` (keys are codepoints). It is
 applied after `keepGlyphsFrom`; each glyph keeps its metrics (box size, advance, offsets) and the image is fitted into its
@@ -137,6 +173,7 @@ levels occupy; the game reads the stored size either way, so images written by O
 Sound alias lists load from `soundaliases/<name>.csv` as `Unlinker` dumps it (one row per alias and language
 variant). Loaded sounds load from `sound/<name>.xma`, a RIFF XMA2 file. The game plays loaded sounds only as XMA, so
 a file or record in another format is refused.
+
 
 ## MapPackager
 

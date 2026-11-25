@@ -201,6 +201,21 @@ namespace
         info->m_zone = &loaded;
         loaded.Register();
     }
+
+    // A loaded zone with a stock font of pixel height 16 and the given glyphs, without a material (for metrics only).
+    void GivenLoadedMetricsFont(Zone& loaded, const char* fontName, const std::vector<Glyph>& glyphs)
+    {
+        auto& memory = loaded.Memory();
+        auto* font = memory.Alloc<Font>();
+        font->fontName = memory.Dup(fontName);
+        font->pixelHeight = 16;
+        font->glyphCount = static_cast<int>(glyphs.size());
+        font->glyphs = memory.Alloc<Glyph>(glyphs.size());
+        std::memcpy(font->glyphs, glyphs.data(), glyphs.size() * sizeof(Glyph));
+        auto* info = loaded.m_pools.AddAsset<AssetFont>(std::make_unique<XAssetInfo<Font>>(ASSET_TYPE_FONT, fontName, font));
+        info->m_zone = &loaded;
+        loaded.Register();
+    }
 } // namespace
 
 TEST_CASE("FontCompilerIW5Xenon: Compiles a font from a TrueType file", "[iw5xenon][font][compiler]")
@@ -583,6 +598,88 @@ TEST_CASE("FontCompilerIW5Xenon: Fails to fit widths to a stock font without let
                                        "fitWidthTo": "fonts/symbolStockFont"})");
 
     CHECK_FALSE(test.m_context.LoadDependency<AssetFont>("fonts/unfitFont"));
+}
+
+TEST_CASE("FontCompilerIW5Xenon: Refuses conflicting or invalid metric options", "[iw5xenon][font][compiler]")
+{
+    TestContext test;
+    test.m_search_path.AddFileData("fonts/test.ttf", GivenTrueTypeFont());
+    test.m_search_path.AddFileData("fonts/bothFont.json",
+                                   R"({"_type": "font", "_game": "iw5", "_version": 1, "file": "fonts/test.ttf", "fontSize": 16,
+                                       "alignTo": "fonts/anyFont", "centerScaled": true})");
+    test.m_search_path.AddFileData("fonts/checkFont.json",
+                                   R"({"_type": "font", "_game": "iw5", "_version": 1, "file": "fonts/test.ttf", "fontSize": 16,
+                                       "metricsCheck": "strict"})");
+    test.m_search_path.AddFileData("fonts/advanceFont.json",
+                                   R"({"_type": "font", "_game": "iw5", "_version": 1, "file": "fonts/test.ttf", "fontSize": 16,
+                                       "matchAdvanceOf": "0123456789"})");
+
+    CHECK_FALSE(test.m_context.LoadDependency<AssetFont>("fonts/bothFont"));
+    CHECK_FALSE(test.m_context.LoadDependency<AssetFont>("fonts/checkFont"));
+    CHECK_FALSE(test.m_context.LoadDependency<AssetFont>("fonts/advanceFont"));
+}
+
+// alignTo lines the capitals up with the stock font's, so both fonts need capitals with ink.
+TEST_CASE("FontCompilerIW5Xenon: Fails to align to a stock font without inked capitals", "[iw5xenon][font][compiler]")
+{
+    Zone loaded("LoadedZoneWithStockFontForAlign", 0, GameId::IW5XENON, GamePlatform::XBOX);
+    GivenLoadedMetricsFont(loaded,
+                           "fonts/alignStockFont",
+                           {
+                               Glyph{.letter = 'H', .x0 = 0, .y0 = -12, .dx = 8, .pixelWidth = 6, .pixelHeight = 8, .s0 = 0.f, .t0 = 0.f, .s1 = 0.f, .t1 = 0.f}
+    });
+
+    TestContext test;
+    test.m_search_path.AddFileData("fonts/test.ttf", GivenTrueTypeFont());
+    test.m_search_path.AddFileData("fonts/alignFont.json",
+                                   R"({"_type": "font", "_game": "iw5", "_version": 1, "file": "fonts/test.ttf", "fontSize": 16,
+                                       "alignTo": "fonts/alignStockFont", "metricsCheck": "off"})");
+
+    // The TrueType file's capitals have no ink.
+    CHECK_FALSE(test.m_context.LoadDependency<AssetFont>("fonts/alignFont"));
+}
+
+// matchAdvanceOf gives the listed characters the stock advance: the space takes the stock 4 (the TrueType space is 0).
+TEST_CASE("FontCompilerIW5Xenon: Gives the listed characters the stock advance", "[iw5xenon][font][compiler]")
+{
+    Zone loaded("LoadedZoneWithStockFontForAdvance", 0, GameId::IW5XENON, GamePlatform::XBOX);
+    GivenLoadedStockFont(loaded, "fonts/advanceStockFont");
+
+    TestContext test;
+    test.m_search_path.AddFileData("fonts/test.ttf", GivenTrueTypeFont());
+    test.m_search_path.AddFileData("fonts/spacedFont.json",
+                                   R"({"_type": "font", "_game": "iw5", "_version": 1, "file": "fonts/test.ttf", "fontSize": 16,
+                                       "keepGlyphsFrom": "fonts/advanceStockFont", "matchAdvanceOf": " A"})");
+
+    auto* asset = test.m_context.LoadDependency<AssetFont>("fonts/spacedFont");
+    REQUIRE(asset);
+    const auto* font = asset->Asset();
+    REQUIRE(font->glyphs[0].letter == 0x20u);
+    CHECK(font->glyphs[0].dx == 4u);
+    // "A" is not in the stock font: skipped (a warning), its advance stays the TrueType one.
+    CHECK(font->glyphs['A' - 0x20].dx == 10u);
+}
+
+// A letter with ink in the stock font it replaces (here the font of the same name in a loaded zone) and none in the
+// compiled font draws as a gap: an error unless the check is off.
+TEST_CASE("FontCompilerIW5Xenon: Refuses a font that loses letters of the stock font", "[iw5xenon][font][compiler]")
+{
+    Zone loaded("LoadedZoneWithStockFontForEmpty", 0, GameId::IW5XENON, GamePlatform::XBOX);
+    const std::vector<Glyph> stockGlyphs{
+        Glyph{.letter = 'B', .x0 = 0, .y0 = -12, .dx = 8, .pixelWidth = 6, .pixelHeight = 12, .s0 = 0.f, .t0 = 0.f, .s1 = 0.f, .t1 = 0.f}
+    };
+    GivenLoadedMetricsFont(loaded, "fonts/gapFont", stockGlyphs);
+    GivenLoadedMetricsFont(loaded, "fonts/gapOffFont", stockGlyphs);
+
+    TestContext test;
+    test.m_search_path.AddFileData("fonts/test.ttf", GivenTrueTypeFont());
+    test.m_search_path.AddFileData("fonts/gapFont.json", R"({"_type": "font", "_game": "iw5", "_version": 1, "file": "fonts/test.ttf", "fontSize": 16})");
+    test.m_search_path.AddFileData("fonts/gapOffFont.json",
+                                   R"({"_type": "font", "_game": "iw5", "_version": 1, "file": "fonts/test.ttf", "fontSize": 16,
+                                       "metricsCheck": "off"})");
+
+    CHECK_FALSE(test.m_context.LoadDependency<AssetFont>("fonts/gapFont"));
+    CHECK(test.m_context.LoadDependency<AssetFont>("fonts/gapOffFont"));
 }
 
 TEST_CASE("FontCompilerIW5Xenon: Fails when the stock font to keep glyphs from is missing", "[iw5xenon][font][compiler]")
