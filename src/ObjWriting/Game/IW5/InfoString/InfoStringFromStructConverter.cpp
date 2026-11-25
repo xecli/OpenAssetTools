@@ -1,10 +1,56 @@
 #include "InfoStringFromStructConverter.h"
 
 #include <cassert>
+#include <cmath>
 #include <cstdlib>
 #include <format>
+#include <limits>
+#include <string>
 
 using namespace IW5;
+
+namespace
+{
+    // The shortest text that the loader of this game links as the given speed: that loader multiplies the parsed miles per
+    // hour by 17.6 in single precision. Not every speed is the product of a float, the nearest miles per hour are written
+    // for one that is not.
+    std::string MphTextInSinglePrecision(const float inchesPerSec)
+    {
+        const auto mph = inchesPerSec / 17.6f;
+        const float nearest[]{
+            mph,
+            std::nextafter(mph, -std::numeric_limits<float>::infinity()),
+            std::nextafter(mph, std::numeric_limits<float>::infinity()),
+        };
+
+        for (auto precision = 1; precision <= 9; precision++)
+        {
+            for (const auto value : nearest)
+            {
+                const auto candidate = std::strtof(std::format("{:.{}g}", value, precision).c_str(), nullptr);
+                if (candidate * 17.6f == inchesPerSec)
+                    return std::format("{}", candidate);
+            }
+        }
+
+        return std::format("{}", mph);
+    }
+
+    // The shortest text that is linked as the given speed by a loader that multiplies the parsed miles per hour by 17.6 in
+    // double precision.
+    std::string MphTextInDoublePrecision(const float inchesPerSec)
+    {
+        const auto mph = static_cast<double>(inchesPerSec) / 17.6;
+        for (auto precision = 1; precision <= 17; precision++)
+        {
+            const auto candidate = std::strtod(std::format("{:.{}g}", mph, precision).c_str(), nullptr);
+            if (static_cast<float>(candidate * 17.6) == inchesPerSec)
+                return std::format("{}", candidate);
+        }
+
+        return std::format("{}", mph);
+    }
+} // namespace
 
 void InfoStringFromStructConverter::FillFromBaseField(const cspField_t& field)
 {
@@ -44,21 +90,8 @@ void InfoStringFromStructConverter::FillFromBaseField(const cspField_t& field)
 
     case CSPFT_MPH_TO_INCHES_PER_SEC:
     {
-        // The game's linker multiplies the speed in miles per hour by 17.6 in double precision: the shortest text that is
-        // linked as the same value.
-        const auto* num = reinterpret_cast<float*>(reinterpret_cast<uintptr_t>(m_structure) + field.iOffset);
-        const auto mph = static_cast<double>(*num) / 17.6;
-        auto text = std::format("{}", mph);
-        for (auto precision = 1; precision <= 17; precision++)
-        {
-            const auto candidate = std::strtod(std::format("{:.{}g}", mph, precision).c_str(), nullptr);
-            if (static_cast<float>(candidate * 17.6) == *num)
-            {
-                text = std::format("{}", candidate);
-                break;
-            }
-        }
-        m_info_string.SetValueForKey(std::string(field.szName), text);
+        const auto num = *reinterpret_cast<float*>(reinterpret_cast<uintptr_t>(m_structure) + field.iOffset);
+        m_info_string.SetValueForKey(std::string(field.szName), m_mph_in_double_precision ? MphTextInDoublePrecision(num) : MphTextInSinglePrecision(num));
         break;
     }
 
@@ -160,7 +193,8 @@ void InfoStringFromStructConverter::FillInfoString()
 InfoStringFromStructConverter::InfoStringFromStructConverter(const void* structure, const cspField_t* fields, const size_t fieldCount)
     : InfoStringFromStructConverterBase(structure),
       m_fields(fields),
-      m_field_count(fieldCount)
+      m_field_count(fieldCount),
+      m_mph_in_double_precision(false)
 {
 }
 
@@ -170,6 +204,12 @@ InfoStringFromStructConverter::InfoStringFromStructConverter(const void* structu
                                                              std::function<std::string(scr_string_t)> scriptStringValueCallback)
     : InfoStringFromStructConverterBase(structure, std::move(scriptStringValueCallback)),
       m_fields(fields),
-      m_field_count(fieldCount)
+      m_field_count(fieldCount),
+      m_mph_in_double_precision(false)
 {
+}
+
+void InfoStringFromStructConverter::SetMphInDoublePrecision(const bool mphInDoublePrecision)
+{
+    m_mph_in_double_precision = mphInDoublePrecision;
 }

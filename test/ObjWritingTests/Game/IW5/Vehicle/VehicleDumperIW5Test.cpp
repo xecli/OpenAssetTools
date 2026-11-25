@@ -5,6 +5,10 @@
 #include "SearchPath/MockSearchPath.h"
 
 #include <catch2/catch_test_macros.hpp>
+#include <cstdint>
+#include <cstring>
+#include <sstream>
+#include <string>
 
 using namespace IW5;
 
@@ -116,5 +120,67 @@ namespace
         REQUIRE(infoString.GetValueForKey("audioOriginTag") == "tag_audio_origin");
         REQUIRE(infoString.GetValueForKey("audioOriginTagAlt") == "tag_audio_origin_alt");
         REQUIRE(infoString.GetValueForKey("lowIdleSndAlt") == ALT_IDLE_SOUND_NAME);
+    }
+
+    float FloatOfBits(const std::uint32_t bits)
+    {
+        float value;
+        std::memcpy(&value, &bits, sizeof(value));
+        return value;
+    }
+
+    // The top speed text of a vehicle of the PC version, dumped for a zone of the given game.
+    std::string DumpTopSpeed(const GameId gameId, const GamePlatform platform, const float topSpeed)
+    {
+        auto testVehicle = CreateTestVehicle();
+        auto& vehicle = *testVehicle.vehicle;
+        vehicle.topSpeed = topSpeed;
+
+        Zone dumpingZone("DumpingZone", 0, gameId, platform);
+        vehicle.trophyTags[0] = dumpingZone.m_script_strings.AddOrGetScriptString("tag_trophy_iw5");
+        vehicle.audioOriginTag = dumpingZone.m_script_strings.AddOrGetScriptString("tag_audio_origin");
+        vehicle.audioOriginTagAlt = dumpingZone.m_script_strings.AddOrGetScriptString("tag_audio_origin_alt");
+
+        MockSearchPath dumpingObjPath;
+        MockOutputPath dumpingOutput;
+        AssetDumpingContext dumpingContext(dumpingZone, "", dumpingOutput, dumpingObjPath, std::nullopt);
+        vehicle::DumperIW5::DumpVehicle(dumpingContext, vehicle.name, vehicle, dumpingZone);
+
+        const auto* dumpedFile = dumpingOutput.GetMockedFile("vehicles/test_vehicle_iw5");
+        REQUIRE(dumpedFile != nullptr);
+        std::istringstream dumpedStream(dumpedFile->AsString());
+        InfoString infoString;
+        REQUIRE(infoString.FromStream("VEHICLEFILE", dumpedStream));
+        return infoString.GetValueForKey("topSpeed");
+    }
+
+    // The loader of the PC version multiplies the parsed miles per hour by 17.6 in single precision: the text of a speed
+    // is the shortest that this arithmetic links as the same speed.
+    TEST_CASE("Vehicle dumper writes miles per hour that the loader links as the same speed (IW5)", "[iw5][vehicle][system]")
+    {
+        for (const auto speed : {1000.0f, 176.0f, 61.6f, 35.2f, 2640.0f, 123.456f, 0.0f})
+        {
+            INFO("speed " << speed);
+            const auto text = DumpTopSpeed(GameId::IW5, GamePlatform::PC, speed);
+            CHECK(std::strtof(text.c_str(), nullptr) * 17.6f == speed);
+        }
+
+        CHECK(DumpTopSpeed(GameId::IW5, GamePlatform::PC, 1000.0f) == "56.81818");
+        CHECK(DumpTopSpeed(GameId::IW5, GamePlatform::PC, 176.0f) == "10");
+    }
+
+    // The loader of the Xbox 360 version multiplies in double precision, as the game's linker does: 3.5 miles per hour are
+    // the float below 61.6, which no miles per hour give in single precision.
+    TEST_CASE("Vehicle dumper writes miles per hour for the loader of the zone's game (IW5)", "[iw5][vehicle][system]")
+    {
+        const auto speed = FloatOfBits(0x42766666u);
+
+        const auto xenonText = DumpTopSpeed(GameId::IW5XENON, GamePlatform::XBOX, speed);
+        CHECK(xenonText == "3.5");
+        CHECK(static_cast<float>(std::strtod(xenonText.c_str(), nullptr) * 17.6) == speed);
+
+        const auto pcText = DumpTopSpeed(GameId::IW5, GamePlatform::PC, speed);
+        CHECK(pcText == "3.4999998");
+        CHECK(std::strtof(pcText.c_str(), nullptr) * 17.6f == speed);
     }
 } // namespace

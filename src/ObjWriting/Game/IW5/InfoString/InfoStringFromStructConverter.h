@@ -9,6 +9,7 @@ namespace IW5
     protected:
         const cspField_t* m_fields;
         size_t m_field_count;
+        bool m_mph_in_double_precision;
 
         virtual void FillFromExtensionField(const cspField_t& field) = 0;
         void FillFromBaseField(const cspField_t& field);
@@ -20,5 +21,9 @@ namespace IW5
                                       const cspField_t* fields,
                                       size_t fieldCount,
                                       std::function<std::string(scr_string_t)> scriptStringValueCallback);
+
+        // Writes miles per hour for a loader that converts them to inches per second in double precision, as the loader
+        // of the Xbox 360 version does. The loader of the PC version converts them in single precision.
+        void SetMphInDoublePrecision(bool mphInDoublePrecision);
     };
 } // namespace IW5

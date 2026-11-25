@@ -112,6 +112,11 @@ namespace
                                                      return zone.m_script_strings[scrStr];
                                                  });
 
+#ifdef FEATURE_IW5
+        // The Xbox 360 version is dumped through the structures of the PC version, its loader converts in double precision.
+        converter.SetMphInDoublePrecision(zone.m_game_id == GameId::IW5XENON);
+#endif
+
         return converter.Convert();
     }
 } // namespace
