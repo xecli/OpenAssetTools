@@ -42,6 +42,13 @@ const CommandLineOption* const OPTION_NO_COLOR =
     .WithDescription("Disables colored terminal output.")
     .Build();
 
+const CommandLineOption* const OPTION_LOG_FILE =
+    CommandLineOption::Builder::Create()
+    .WithLongName("log-file")
+    .WithDescription("Also writes the output, with the version and arguments, to a file (replaced if it exists).")
+    .WithParameter("logFilePath")
+    .Build();
+
 const CommandLineOption* const OPTION_BASE_FOLDER =
     CommandLineOption::Builder::Create()
     .WithShortName("b")
@@ -123,6 +130,7 @@ const CommandLineOption* const COMMAND_LINE_OPTIONS[]{
     OPTION_VERSION,
     OPTION_VERBOSE,
     OPTION_NO_COLOR,
+    OPTION_LOG_FILE,
     OPTION_BASE_FOLDER,
     OPTION_OUTPUT_FOLDER,
     OPTION_ADD_ASSET_SEARCH_PATH,
@@ -209,6 +217,20 @@ bool LinkerArgs::ParseArgs(const int argc, const char** argv, bool& shouldContin
 
     // --no-color
     con::set_use_color(!m_argument_parser.IsOptionSpecified(OPTION_NO_COLOR));
+
+    // --log-file
+    if (m_argument_parser.IsOptionSpecified(OPTION_LOG_FILE))
+    {
+        std::string header = std::format("OpenAssetTools Linker {}\nArguments:", GIT_VERSION);
+        for (auto i = 1; i < argc; i++)
+            header += std::format(" \"{}\"", argv[i]);
+        const auto logFile = m_argument_parser.GetValueForOption(OPTION_LOG_FILE);
+        if (!con::set_log_file(logFile, header))
+        {
+            con::error("Cannot open log file \"{}\"", logFile);
+            return false;
+        }
+    }
 
     // b; --base-folder
     if (m_argument_parser.IsOptionSpecified(OPTION_BASE_FOLDER))

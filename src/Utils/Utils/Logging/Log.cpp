@@ -1,7 +1,9 @@
 #include "Log.h"
 
 #include <format>
+#include <fstream>
 #include <iostream>
+#include <mutex>
 
 #ifdef _WIN32
 #include <Windows.h>
@@ -13,6 +15,16 @@ namespace
 
     bool globalUseColor = true;
     bool colorSet = false;
+
+    std::mutex logFileMutex;
+    std::ofstream logFile;
+
+    void WriteToLogFile(const char* prefix, const std::string& str)
+    {
+        std::lock_guard lock(logFileMutex);
+        if (logFile.is_open())
+            logFile << prefix << str << '\n' << std::flush;
+    }
 
     bool CanUseColor()
     {
@@ -72,6 +84,17 @@ namespace con
         globalUseColor = value && CanUseColor();
     }
 
+    bool set_log_file(const std::string& path, const std::string& header)
+    {
+        std::lock_guard lock(logFileMutex);
+        logFile.close();
+        logFile.open(path, std::ios::out | std::ios::trunc);
+        if (!logFile.is_open())
+            return false;
+        logFile << header << '\n' << std::flush;
+        return true;
+    }
+
     void reset_counts()
     {
         _warningCount = 0;
@@ -90,6 +113,7 @@ namespace con
 
     void _debug_internal(const std::string& str)
     {
+        WriteToLogFile("", str);
         if (globalUseColor)
             std::cout << std::format("\x1B[90m{}\x1B[0m\n", str);
         else
@@ -98,6 +122,7 @@ namespace con
 
     void _info_internal(const std::string& str)
     {
+        WriteToLogFile("", str);
         if (globalUseColor)
             std::cout << std::format("\x1B[37m{}\x1B[0m\n", str);
         else
@@ -106,6 +131,7 @@ namespace con
 
     void _warn_internal(const std::string& str)
     {
+        WriteToLogFile("WARN: ", str);
         if (globalUseColor)
             std::cout << std::format("\x1B[33mWARN: {}\x1B[0m\n", str);
         else
@@ -114,6 +140,7 @@ namespace con
 
     void _error_internal(const std::string& str)
     {
+        WriteToLogFile("ERROR: ", str);
         if (globalUseColor)
             std::cerr << std::format("\x1B[31mERROR: {}\x1B[0m\n", str);
         else

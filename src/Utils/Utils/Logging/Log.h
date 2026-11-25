@@ -23,6 +23,10 @@ namespace con
     void set_log_level(LogLevel value);
     void set_use_color(bool value);
 
+    // Also writes every printed line, without colour, to a file (replaced if it exists), so a user can send the log of a
+    // run. Returns false when the file cannot be opened. header is written first (the tool, version and arguments).
+    bool set_log_file(const std::string& path, const std::string& header);
+
     void reset_counts();
     [[nodiscard]] size_t warning_count();
     [[nodiscard]] size_t error_count();

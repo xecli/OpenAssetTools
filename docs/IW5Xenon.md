@@ -49,6 +49,10 @@ The Linker warns when a map zone (`mp_<name>`, `mp_<name>_load` ...) ships an as
 stock map zone ships: an arena file (the install's map list) or a font. The game takes such an asset in place of its
 own while the map is loaded. Stock map zones do ship the `2d` technique set (every `_load` zone), menus and menu lists.
 
+`--log-file <path>` (Linker and Unlinker) also writes the output to a file, headed by the tool version and its
+arguments; warnings and errors keep their `WARN:`/`ERROR:` prefix and the stable codes of the checks below
+(`[font.*]`, `[sound.*]`). Add `-v` for the detailed messages. That file is what to attach to a problem report.
+
 ## Materials, techniques and images
 
 Materials load from the dumped JSON and refer to their technique set and images by name; a technique set every install
