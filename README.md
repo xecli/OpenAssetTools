@@ -2,6 +2,7 @@
 
 [![GitHub Release](https://img.shields.io/github/v/release/xecli/openassettools?include_prereleases)](https://github.com/xecli/OpenAssetTools/releases)
 [![GitHub License](https://img.shields.io/github/license/xecli/openassettools)](LICENSE)
+[![Patreon](https://img.shields.io/badge/Patreon-Support-F96854?logo=patreon&logoColor=white)](https://www.patreon.com/c/XeCLI)
 
 **Release: OAT IW5 Xbox xenon-v0.1.0-beta.1** (pre-release, tag `xenon-v0.1.0-beta.1`)
 
@@ -10,6 +11,8 @@ of Call of Duty: Modern Warfare 3, title update 24** (game `IW5XENON`). It reads
 every asset type the game loads, dumps them to editable files, builds custom map packages and converts images to and
 from the console's texture format. It is for modders who make maps and mods for MW3 on the Xbox 360, played with
 [CodXe IW5](https://github.com/xecli/codxe). The other games OAT supports work as they do upstream.
+
+> **Support the project** — The IW5 Xbox 360 support in this fork is built and tested on real hardware by one developer. If it's useful to you, please consider supporting the work on [Patreon](https://www.patreon.com/c/XeCLI).
 
 ## Requirements
 
@@ -136,6 +139,10 @@ Clone with Git (the submodules are needed), then:
 
 The binaries are written to `build/bin/`. The full instructions are in
 [README.upstream.md](README.upstream.md#building-oat).
+
+## Support
+
+The IW5 Xbox 360 support is free. If you would like to support its further development and testing on real consoles, you can do so on [Patreon](https://www.patreon.com/c/XeCLI). Bug reports help too: see [Reporting problems](#reporting-problems).
 
 ## Credits and upstream
 
