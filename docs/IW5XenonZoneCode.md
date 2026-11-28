@@ -28,6 +28,10 @@ structure with the host's layout and byte order. The Xbox 360 fastfile differs i
 
 ## What protects it
 
+The first three checks need the stock fastfiles, which cannot be part of the repository, so they are run outside it
+against a local copy of the game; the tests in the repository use synthetic zones.
+
+
 - Corpus round trip: every stock IW5 Xbox 360 zone is unlinked and linked again, and the dumped assets of the relinked
   zone are compared with the dumped assets of the stock one.
 - Byte-identical relinks: the relink of a zone that carries the asset type must equal the previous tool build byte for

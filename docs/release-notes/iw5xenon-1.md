@@ -1,7 +1,8 @@
-# IW5 Xbox 360 release 1
+# OAT IW5 Xbox v0.1.0 Beta 1
 
-Based on upstream OpenAssetTools v0.34.0. Tag scheme for this fork: `v0.34.0-iw5xenon.N` (this release: `v0.34.0-iw5xenon.1`).
-Release artifacts keep their names: `oat-windows.zip` and `oat-linux.tar.gz`.
+Based on upstream OpenAssetTools after v0.34.1. Tags of this fork are `xenon-v<version>` so that they never clash
+with upstream tags (this release: `xenon-v0.1.0-beta.1`, a pre-release). The release zip holds Windows x64 binaries
+(MinGW build); see [IW5XenonGuide.md](../IW5XenonGuide.md) to get started.
 
 ## Added
 
@@ -14,10 +15,10 @@ Release artifacts keep their names: `oat-windows.zip` and `oat-linux.tar.gz`.
   - `Linker` and `Unlinker` support `IW5XENON`.
   - `XenonImageConverter` converts images to and from the Xbox 360 texture format.
   - `MapPackager` builds map packages.
-  - `ModMan` supports `IW5XENON` (Windows MSVC builds only; not part of the MinGW or Linux packages).
+  - `ModMan` knows `IW5XENON` when built from source (it needs an MSVC build with `--modman`; it is not in the release zip).
 
 ## Known limits
 
-- Written fastfiles are unsigned; only unsigned zones can be loaded.
+- Written fastfiles are unsigned; on the console, load them with CoD Xe.
 - Zone load and write code is written by hand rather than generated; see [IW5XenonZoneCode.md](../IW5XenonZoneCode.md).
 - `ui_map`, `aitype`, `mptype`, `character` and `xmodelalias` are never loaded by the game from a fastfile; zones containing them are rejected.
