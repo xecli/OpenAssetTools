@@ -1,5 +1,8 @@
 # IW5 Xenon (Call of Duty: Modern Warfare 3, Xbox 360)
 
+> The main documentation for the IW5 Xbox 360 support is the
+> [documentation site](https://xecli.github.io/OpenAssetTools/). This file stays in the repository for reference.
+
 The Xbox 360 build (TU24) is registered as its own game (`IW5XENON`) because its asset type table and structure
 layouts differ from the PC build. Its fastfiles are big-endian and compressed with XMemCompress (LZX).
 
@@ -201,13 +204,13 @@ the stock record (`iw5r` chunk) and are taken as they are; an encoder file (no r
 
 ## MapPackager
 
-`MapPackager` builds the files of a custom map package for CoD Xe's usermaps folder from a map folder (drop it on the
+`MapPackager` builds the files of a custom map package for CodXe IW5's usermaps folder from a map folder (drop it on the
 exe): the map zone (`<zone>.ff`), its loading screen (`loadscreen_<zone>` or `loadscreen` as `.dds` or `.png`), optional
 preview images (`preview_<zone>`, defaulting to the loading screen, and `preview_<zone>_lobby` and `preview_<zone>_vote`,
 defaulting to the preview) and an optional `map.json`
 (`{"name": "...", "description": "...", "modes": "dm war"}`; `--name`, `--description` and `--modes` override it and,
 like `--output`, apply to a single folder). The zone must be named `mp_<name>` with at most 31 characters from `a-z`,
-`0-9` and `_`, the names CoD Xe lists; longer or other names are refused. It writes, to `<folder>/package` or
+`0-9` and `_`, the names CodXe IW5 lists; longer or other names are refused. It writes, to `<folder>/package` or
 `--output`:
 
 - `<zone>.ff`, copied unchanged;
@@ -217,9 +220,9 @@ like `--output`, apply to a single folder). The zone must be named `mp_<name>` w
   lobby menus draw `<map image>_lobby`) and `preview_<zone>_vote` (map vote), each with its own image, and the same
   localized name and description as the loading screen zone;
 - `map.arena` with the map, its localize keys, the requested modes the map's entities support and the preview material.
-  Without a request it lists the supported modes in menu order, as many as fit the 47 characters CoD Xe reads; a
+  Without a request it lists the supported modes in menu order, as many as fit the 47 characters CodXe IW5 reads; a
   requested list longer than that is refused;
-- `<zone>.modes`: the same modes, which CoD Xe uses to confirm the modes of `map.arena`.
+- `<zone>.modes`: the same modes, which CodXe IW5 uses to confirm the modes of `map.arena`.
 
 A mode is supported when the map has the entities its TU24 mode script (`maps/mp/gametypes/<mode>.gsc`) cannot start
 without: the spawn points it looks up by `classname` (every set given to `placeSpawnPoints`, or to `addSpawnPoints`
@@ -231,13 +234,13 @@ as the game's script string numbers (708 and 713); both forms are read. The mode
 
 The name and the description are given as text (`--name`, `--description` or `map.json`) and stored as localize
 entries; `map.arena` names their keys, as the arena files of the stock maps do. The game shows a key translated only
-while a loaded zone carries its entry. CoD Xe loads `<zone>_preview.ff` when the game reaches the menu and
+while a loaded zone carries its entry. CodXe IW5 loads `<zone>_preview.ff` when the game reaches the menu and
 `<zone>_load.ff` only when the map starts, so both zones carry the two entries: the preview zone's translate the name
 and the description in the CUSTOM MAPS list and the lobby, the loading screen zone's are there for the loading screen
 and the match (and for a package installed without its preview zone, whose list entry then shows the keys). Keys are
-used rather than text in `map.arena` because every place that shows a map name translates a key, while CoD Xe shows
+used rather than text in `map.arena` because every place that shows a map name translates a key, while CodXe IW5 shows
 text only in its own list, cut to 47 characters and without the characters `@ ^ " \ %`. A name can still be written
-into `map.arena` by hand as text; CoD Xe shows any value that is not a key as written.
+into `map.arena` by hand as text; CodXe IW5 shows any value that is not a key as written.
 
 The interface materials use the `2d` technique set with the values every stock interface material carries (the game
 reads them from the material and derives none of them; `MapPackager.cpp` lists what each one means). The zones refer to

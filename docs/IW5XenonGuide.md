@@ -1,5 +1,8 @@
 # IW5 Xbox 360 guide (Modern Warfare 3, TU24)
 
+> The main documentation for the IW5 Xbox 360 support is the
+> [documentation site](https://xecli.github.io/OpenAssetTools/). This file stays in the repository for reference.
+
 This guide shows how to use the OpenAssetTools tools with the Xbox 360 build of Modern Warfare 3 (title update 24),
 which OAT calls `IW5XENON`. The full reference, with every file format and option, is [IW5Xenon.md](IW5Xenon.md); the
 asset types each tool handles are listed in [SupportedAssetTypes.md](SupportedAssetTypes.md).
@@ -13,7 +16,7 @@ give you any rights to them.
 |---|---|
 | `Unlinker` | Lists or dumps the assets of a fastfile (`.ff`) to files. |
 | `Linker` | Builds a fastfile from a zone definition (`.zone`), files and other loaded fastfiles. |
-| `MapPackager` | Builds the files of a custom map package for CoD Xe's usermaps folder from a map folder. |
+| `MapPackager` | Builds the files of a custom map package for CodXe IW5's usermaps folder from a map folder. |
 | `XenonImageConverter` | Turns `.png` and `.dds` files into console images, and dumped `.dds` images into `.png`. |
 | `ImageConverter` | The upstream image converter (IWI and DDS of the PC games). |
 
@@ -81,7 +84,7 @@ Linker --base-folder dump/mp_dome --asset-search-path dump/mp_dome --source-sear
 - A map zone that ships an arena file or a font gets a warning: the game takes such an asset in place of its own while
   the map is loaded.
 
-Written fastfiles are unsigned. On the console, load them with CoD Xe.
+Written fastfiles are unsigned. On the console, load them with CodXe IW5.
 
 ## Images
 
@@ -102,7 +105,7 @@ XenonImageConverter --png images/*.dds
 
 ## Custom maps (MapPackager)
 
-`MapPackager` turns a map folder into the files of a package for CoD Xe's usermaps folder. Drop the folder on
+`MapPackager` turns a map folder into the files of a package for CodXe IW5's usermaps folder. Drop the folder on
 `MapPackager.exe`, or run:
 
 ```
@@ -176,7 +179,7 @@ Loaded sounds are XMA2 files (`sound/<name>.xma`). Encode them with the Xbox 360
 
 ## Limits
 
-- Written fastfiles are unsigned; the console loads them with CoD Xe.
+- Written fastfiles are unsigned; the console loads them with CodXe IW5.
 - The game never loads `ui_map`, `aitype`, `mptype`, `character` or `xmodelalias` from a fastfile, so zones that contain
   them are refused.
 - Shaders are used as dumped: technique sets can be rebuilt from their dumped files, but not compiled from HLSL.
@@ -184,5 +187,5 @@ Loaded sounds are XMA2 files (`sound/<name>.xma`). Encode them with the Xbox 360
   but there is no converter from the PC games or other platforms yet, so a map cannot be ported from them.
 - The game's material pool holds 4704 materials. The largest stock maps use nearly all of it, so a map or mod that adds
   many materials can fail to load with the engine's error.
-- CoD Xe lists at most 16 custom maps.
+- CodXe IW5 lists at most 16 custom maps.
 - Only the TU24 build is supported. Fastfiles of other title updates, betas or other platforms are not.
