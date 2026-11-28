@@ -177,6 +177,26 @@ Loaded sounds are XMA2 files (`sound/<name>.xma`). Encode them with the Xbox 360
 (`/BlockSize 2`); the Linker refuses other block sizes, because the console froze on such a sound. See
 [IW5Xenon.md](IW5Xenon.md#sounds).
 
+## Camo models
+
+A weapon camo is a model of its own per camo (`gunModel2` ... `gunModel14` of the weapon file) that differs from the
+base model only in its materials. Build it with `surfacesFrom` instead of a copy of the base model's glTF files, so
+the zone stores the mesh once, as the stock camo models do:
+
+```json
+{
+    "_type": "xmodel",
+    "_version": 2,
+    "_game": "iw5",
+    "surfacesFrom": "viewmodel_mygun",
+    "materials": {
+        "mq/mtl_mygun": "mq/mtl_mygun_snow"
+    }
+}
+```
+
+The base model must be in the same zone. See [IW5Xenon.md](IW5Xenon.md#shared-surfaces-camo-models).
+
 ## Limits
 
 - Written fastfiles are unsigned; the console loads them with CodXe IW5.

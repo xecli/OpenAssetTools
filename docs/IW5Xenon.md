@@ -66,6 +66,52 @@ each `.tech` file lists its passes' shader arguments as stored rather than by HL
 `images/<name>.xbox360.img` or `images/<name>.dds`; a DDS file is laid out as the console stores it, with the record
 fields a texture file does not carry at the values of most stock images.
 
+## Models
+
+`Unlinker` dumps every model twice: as stored (`xmodel/<name>.xbox360.xmodel` and `xmodelsurfs/`), which links
+again exactly, and as an IW5 model JSON with one glTF file per LOD, which links again from edited geometry. As for the
+other games, a model whose bones store no local translations but do have bone bounds is dumped with the type
+`viewhands` (every stock first-person arms model), and the Linker writes its translations as zero again. A glTF skin
+whose joints are already in an order an XModel can store (root bones first, every other bone after its parent) keeps
+that order, so a dumped model links again with its bones where they were; other skins are reordered breadth first.
+
+A LOD's `surfaces` names the XModelSurfs it uses. When the zone already holds an XModelSurfs of that name (built for an
+earlier model from the same geometry), the model uses it instead of writing a copy.
+
+### Shared surfaces (camo models)
+
+The stock weapon camo models (`viewmodel_type95_iw5_snow`, `..._gold` ...) are the base model with other materials:
+they point at the base model's XModelSurfs and bone arrays, so a zone stores the mesh once. A model JSON with
+`surfacesFrom` is built the same way:
+
+```json
+{
+    "_type": "xmodel",
+    "_version": 2,
+    "_game": "iw5",
+    "surfacesFrom": "viewmodel_type95_iw5",
+    "materials": {
+        "mq/mtl_weapon_type95": "mq/mtl_weapon_type95_snow"
+    }
+}
+```
+
+- `surfacesFrom` names the base model. It must be built in the same zone (a full entry, or a dependency of one); a
+  model of another zone (a reference) cannot be shared.
+- `materials` changes the base model's materials, either by name (an object: base material to new material; the
+  materials it does not name stay the base ones) or as the whole list (an array with one material per surface of all
+  LODs, in the base model's order). Each key of the object must be a material the base model uses, and the array
+  must have one entry per surface; the Linker refuses the model otherwise.
+- Everything else comes from the base model: LODs, distances, bones, bounds, collision and physics. The JSON takes no
+  other keys.
+
+The model costs its XModel record, its material list and its bone bounds; the surfaces and the bone arrays are the
+base model's. (A copy of the base model's glTF files with renamed materials links too: the zone stores equal vertex
+and index buffers once, but each copy has its own surface records, bone weights, rigid lists, collision trees and
+bone arrays, about 5.6 KB per camo for a BO2 MP7 view model.) Unlinked, it dumps like the stock camo models: its LODs
+name the base model's surfaces, its glTF files are the base geometry with the new materials, and its console file
+links again to the same fastfile.
+
 ## Fonts
 
 Fonts compile from a TrueType file with the IW5 font JSON (`file`, `fontSize`, `yOffset`, `generatedMaterialName`,
