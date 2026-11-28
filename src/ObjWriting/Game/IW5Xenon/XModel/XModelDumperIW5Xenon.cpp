@@ -14,6 +14,7 @@
 #include "XModelToCommonConverterIW5Xenon.h"
 
 #include <algorithm>
+#include <bit>
 #include <cassert>
 #include <format>
 #include <iomanip>
@@ -74,6 +75,54 @@ namespace
             }
         }
         return false;
+    }
+
+    float BeFloat(const std::uint8_t* p)
+    {
+        return std::bit_cast<float>((static_cast<std::uint32_t>(p[0]) << 24u) | (static_cast<std::uint32_t>(p[1]) << 16u)
+                                    | (static_cast<std::uint32_t>(p[2]) << 8u) | p[3]);
+    }
+
+    // The local translations of the non-root bones (boneData[3], three BE floats each) are all zero.
+    bool HasNulledTrans(const XModel& model)
+    {
+        const auto* trans = model.boneData[3];
+        if (!trans || model.boneCount <= model.rootBoneCount)
+            return true;
+
+        const auto transCount = (model.boneCount - model.rootBoneCount) * 3u;
+        for (auto i = 0u; i < transCount; i++)
+        {
+            if (BeFloat(trans + i * 4u) != 0.0f)
+                return false;
+        }
+        return true;
+    }
+
+    bool HasNonNullBoneInfoTrans(const XModel& model)
+    {
+        if (!model.boneInfo)
+            return false;
+
+        for (auto bone = 0u; bone < model.boneCount; bone++)
+        {
+            // XBoneInfo: bounds mid point and half size, radius squared.
+            const auto* midPoint = model.boneInfo + bone * xmodel_file::BONE_INFO_SIZE;
+            if (BeFloat(midPoint) != 0.0f || BeFloat(midPoint + 4u) != 0.0f || BeFloat(midPoint + 8u) != 0.0f)
+                return true;
+        }
+        return false;
+    }
+
+    // As the upstream XModelDumper: viewhands store no local bone translations but do have bone bounds. The loader
+    // writes the translations as zero again for this type.
+    IW5::JsonXModelType GetType(const XModel& model)
+    {
+        if (!IsAnimated(model))
+            return IW5::JsonXModelType::RIGID;
+        if (HasNulledTrans(model) && HasNonNullBoneInfoTrans(model))
+            return IW5::JsonXModelType::VIEWHANDS;
+        return IW5::JsonXModelType::ANIMATED;
     }
 
     void DumpLod(const XModelCommon& common, const AssetDumpingContext& context, const XModel& model, const unsigned lod)
@@ -184,7 +233,7 @@ namespace
         const auto collLod = static_cast<std::int8_t>(model.collLod);
         if (collLod >= 0)
             jXModel.collLod = collLod;
-        jXModel.type = IsAnimated(model) ? IW5::JsonXModelType::ANIMATED : IW5::JsonXModelType::RIGID;
+        jXModel.type = GetType(model);
         for (auto lod = 0u; lod < LodCount(model); lod++)
         {
             IW5::JsonXModelLod jLod;

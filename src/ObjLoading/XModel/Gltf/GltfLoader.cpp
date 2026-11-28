@@ -648,10 +648,37 @@ namespace
             return true;
         }
 
+        // Root bones first and every other bone after its parent: an order an XModel can store as it is.
+        static bool IsXModelBoneOrder(const XModelCommon& common)
+        {
+            const auto boneCount = common.m_bones.size();
+            auto boneIndex = 0u;
+            while (boneIndex < boneCount && !common.m_bones[boneIndex].parentIndex.has_value())
+                ++boneIndex;
+
+            for (; boneIndex < boneCount; ++boneIndex)
+            {
+                const auto& parentIndex = common.m_bones[boneIndex].parentIndex;
+                if (!parentIndex.has_value() || *parentIndex >= boneIndex)
+                    return false;
+            }
+
+            return true;
+        }
+
         void ReorderBonesForXModels(XModelCommon& common)
         {
             const auto boneCount = common.m_bones.size();
             m_gltf_to_common_joint_index_lookup.resize(boneCount);
+
+            // Joints that already are in such an order (as in a model dumped from a fastfile) keep it, so the model
+            // links again with its bones in the order it was stored with.
+            if (IsXModelBoneOrder(common))
+            {
+                std::iota(m_gltf_to_common_joint_index_lookup.begin(), m_gltf_to_common_joint_index_lookup.end(), 0u);
+                return;
+            }
+
             auto reorderedBoneIndex = 0u;
 
             std::deque<unsigned> parentIndicesToTraverse;
