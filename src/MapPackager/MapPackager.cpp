@@ -3,10 +3,13 @@
 #include "Game/IW5/CommonIW5.h"
 #include "Game/IW5/IW5_Assets.h"
 #include "Game/IW5Xenon/IW5Xenon.h"
+#include "GitVersion.h"
 #include "Image/BlockCompressor.h"
 #include "Image/DdsWriter.h"
 #include "Linker.h"
 #include "MapModesIW5.h"
+#include "Utils/Arguments/ArgumentParser.h"
+#include "Utils/Arguments/UsageInformation.h"
 #include "Utils/Logging/Log.h"
 #include "Utils/StringUtils.h"
 #include "ZoneLoading.h"
@@ -24,6 +27,7 @@
 #include <sstream>
 #include <stb_image.h>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -557,49 +561,157 @@ namespace
     }
 } // namespace
 
+namespace
+{
+    // clang-format off
+    const CommandLineOption* const OPTION_HELP =
+        CommandLineOption::Builder::Create()
+        .WithShortName("?")
+        .WithLongName("help")
+        .WithDescription("Displays usage information.")
+        .Build();
+
+    const CommandLineOption* const OPTION_VERSION =
+        CommandLineOption::Builder::Create()
+        .WithLongName("version")
+        .WithDescription("Prints the application version.")
+        .Build();
+
+    const CommandLineOption* const OPTION_VERBOSE =
+        CommandLineOption::Builder::Create()
+        .WithShortName("v")
+        .WithLongName("verbose")
+        .WithDescription("Outputs a lot more and more detailed messages.")
+        .Build();
+
+    const CommandLineOption* const OPTION_NO_COLOR =
+        CommandLineOption::Builder::Create()
+        .WithLongName("no-color")
+        .WithDescription("Disables colored terminal output.")
+        .Build();
+
+    const CommandLineOption* const OPTION_NAME =
+        CommandLineOption::Builder::Create()
+        .WithLongName("name")
+        .WithDescription("The map name shown in the game. Overrides map.json; one map folder only.")
+        .WithParameter("text")
+        .Build();
+
+    const CommandLineOption* const OPTION_DESCRIPTION =
+        CommandLineOption::Builder::Create()
+        .WithLongName("description")
+        .WithDescription("The map description shown in the game. Overrides map.json; one map folder only.")
+        .WithParameter("text")
+        .Build();
+
+    const CommandLineOption* const OPTION_MODES =
+        CommandLineOption::Builder::Create()
+        .WithLongName("modes")
+        .WithDescription("The modes to list, separated by spaces (for example \"dm war\"). Overrides map.json; one map folder only.")
+        .WithParameter("modes")
+        .Build();
+
+    const CommandLineOption* const OPTION_OUTPUT =
+        CommandLineOption::Builder::Create()
+        .WithLongName("output")
+        .WithDescription("The folder to write the package to. Defaults to <folder>/package; one map folder only.")
+        .WithParameter("folder")
+        .Build();
+
+    const CommandLineOption* const OPTION_MODES_OF =
+        CommandLineOption::Builder::Create()
+        .WithLongName("modes-of")
+        .WithDescription("Prints the modes a map's entity text (.ents, as the Unlinker dumps it) supports, and packages nothing.")
+        .WithParameter("entityFile")
+        .Build();
+    // clang-format on
+
+    const CommandLineOption* const COMMAND_LINE_OPTIONS[]{
+        OPTION_HELP,
+        OPTION_VERSION,
+        OPTION_VERBOSE,
+        OPTION_NO_COLOR,
+        OPTION_NAME,
+        OPTION_DESCRIPTION,
+        OPTION_MODES,
+        OPTION_OUTPUT,
+        OPTION_MODES_OF,
+    };
+
+    void PrintUsage()
+    {
+        UsageInformation usage("MapPackager.exe");
+        for (const auto* commandLineOption : COMMAND_LINE_OPTIONS)
+            usage.AddCommandLineOption(commandLineOption);
+        usage.AddArgument("mapFolder");
+        usage.SetVariableArguments(true);
+        usage.Print();
+
+        con::info("");
+        con::info("Drop a map folder onto MapPackager.exe, or pass it as an argument.");
+        con::info("The folder holds the map zone (<folder name>.ff), loadscreen_<zone>.dds/.png (or loadscreen.dds/.png),");
+        con::info("optionally preview_<zone>.dds/.png (default: the loading screen), preview_<zone>_lobby.dds/.png and preview_<zone>_vote.dds/.png");
+        con::info("(default: the preview image) and");
+        con::info("map.json: {\"name\": \"...\", \"description\": \"...\", \"modes\": \"dm war\"}.");
+        con::info("Writes <zone>.ff, <zone>_load.ff, <zone>_preview.ff, map.arena and <zone>.modes; the zones' sources go to sources/.");
+    }
+
+    std::optional<std::string> OptionValue(const ArgumentParser& parser, const CommandLineOption* option)
+    {
+        if (!parser.IsOptionSpecified(option))
+            return std::nullopt;
+        return parser.GetValueForOption(option);
+    }
+} // namespace
+
 bool RunMapPackager(const int argc, const char** argv)
 {
     con::init();
 
-    std::optional<std::string> name, description, modes;
-    std::optional<fs::path> output;
-    std::vector<fs::path> folders;
-    for (auto i = 1; i < argc; i++)
+    ArgumentParser parser(COMMAND_LINE_OPTIONS, std::extent_v<decltype(COMMAND_LINE_OPTIONS)>);
+    if (!parser.ParseArguments(argc, argv))
     {
-        const std::string arg(argv[i]);
-        // --modes-of <entity file>: prints the modes a map's entity text (.ents, as the Unlinker dumps it) supports.
-        if (arg == "--modes-of" && i + 1 < argc)
+        PrintUsage();
+        return false;
+    }
+
+    if (parser.IsOptionSpecified(OPTION_HELP))
+    {
+        PrintUsage();
+        return true;
+    }
+
+    if (parser.IsOptionSpecified(OPTION_VERSION))
+    {
+        con::info("OpenAssetTools MapPackager {}", GIT_VERSION);
+        return true;
+    }
+
+    con::set_log_level(parser.IsOptionSpecified(OPTION_VERBOSE) ? con::LogLevel::DEBUG : con::LogLevel::INFO);
+    con::set_use_color(!parser.IsOptionSpecified(OPTION_NO_COLOR));
+
+    if (const auto entityFile = OptionValue(parser, OPTION_MODES_OF))
+    {
+        std::ifstream file(*entityFile, std::ios::in | std::ios::binary);
+        if (!file.is_open())
         {
-            std::ifstream file(argv[++i], std::ios::in | std::ios::binary);
-            if (!file.is_open())
-            {
-                con::error("Cannot open {}", argv[i]);
-                return false;
-            }
-            const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
-            std::cout << Join(map_packager::SupportedModesIW5(text)) << "\n";
-            return true;
-        }
-        if ((arg == "--name" || arg == "--description" || arg == "--modes" || arg == "--output") && i + 1 < argc)
-        {
-            const std::string value(argv[++i]);
-            if (arg == "--name")
-                name = value;
-            else if (arg == "--description")
-                description = value;
-            else if (arg == "--modes")
-                modes = value;
-            else
-                output = value;
-            continue;
-        }
-        if (arg.starts_with("--"))
-        {
-            con::error("Unknown option {}", arg);
+            con::error("Cannot open {}", *entityFile);
             return false;
         }
-        folders.emplace_back(arg);
+        const std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        std::cout << Join(map_packager::SupportedModesIW5(text)) << "\n";
+        return true;
     }
+
+    const auto name = OptionValue(parser, OPTION_NAME);
+    const auto description = OptionValue(parser, OPTION_DESCRIPTION);
+    const auto modes = OptionValue(parser, OPTION_MODES);
+    std::optional<fs::path> output;
+    if (const auto outputValue = OptionValue(parser, OPTION_OUTPUT))
+        output = *outputValue;
+    std::vector<fs::path> folders;
+    for (const auto& argument : parser.GetArguments())
+        folders.emplace_back(argument);
 
     if (folders.size() > 1u && (output || name || description || modes))
     {
@@ -609,14 +721,7 @@ bool RunMapPackager(const int argc, const char** argv)
 
     if (folders.empty())
     {
-        con::info("Drop a map folder onto MapPackager.exe, or pass it as an argument.");
-        con::info("The folder holds the map zone (<folder name>.ff), loadscreen_<zone>.dds/.png (or loadscreen.dds/.png),");
-        con::info("optionally preview_<zone>.dds/.png (default: the loading screen), preview_<zone>_lobby.dds/.png and preview_<zone>_vote.dds/.png");
-        con::info("(default: the preview image) and");
-        con::info("map.json: {\"name\": \"...\", \"description\": \"...\", \"modes\": \"dm war\"}.");
-        con::info("Options for one folder: --name <text>, --description <text>, --modes \"<modes>\", --output <folder> (default: <folder>/package).");
-        con::info("--modes-of <entity file> prints the modes a map's entity text supports.");
-        con::info("Writes <zone>.ff, <zone>_load.ff, <zone>_preview.ff, map.arena and <zone>.modes; the zones' sources go to sources/.");
+        PrintUsage();
         return false;
     }
 
