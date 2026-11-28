@@ -75,6 +75,27 @@ other games, a model whose bones store no local translations but do have bone bo
 whose joints are already in an order an XModel can store (root bones first, every other bone after its parent) keeps
 that order, so a dumped model links again with its bones where they were; other skins are reordered breadth first.
 
+Two values are computed as the stock Xbox 360 models store them, which differs on purpose from the upstream loaders
+of the other games:
+
+- the **radius** is the largest distance of a LOD 0 vertex from the model origin (upstream: the half size of the
+  bounds);
+- the **part classification** (the hit location of each bone): a bone the table names gets its hit location, and every
+  other bone that of its parent (upstream: none). A model named `mp_...` uses `partclassification_mp.csv`, any other
+  `partclassification.csv`, as the stock models do; first-person arms (`viewhands`) have none, as in stock. In
+  `raw/iw5xenon` both tables also give `tag_weapon_left` and `tag_shield_back` the hit location `shield`, as every
+  stock model that has these bones does. Checked against all 288 stock models with a part classification in the
+  TU24 dumps (MP and single-player bodies alike).
+
+Known differences from the stock models that remain:
+
+- the **bone bounds** (`boneInfo`) are in model space, while the stock models store them relative to each bone;
+- **memUsage** is 0 and the per-surface **surfaceInfo** is not written;
+- stock models whose bones are all at no hit location although the table names some of them (heads, which take their
+  hit locations from the body they are attached to, and some props) get the table's hit locations;
+- stock surfaces can hold a few vertices no triangle uses; a glTF file does not keep them, so such a model's bounds
+  can be smaller than the stock ones.
+
 A LOD's `surfaces` names the XModelSurfs it uses. When the zone already holds an XModelSurfs of that name (built for an
 earlier model from the same geometry), the model uses it instead of writing a copy.
 
