@@ -27,7 +27,7 @@ from the console's texture format. It is for modders who make maps and mods for 
 
 | | |
 |---|---|
-| Computer | 64-bit Windows (the release binaries); Linux when built from source |
+| Computer | 64-bit Windows 10 or 11 with the Microsoft Visual C++ 2015-2022 Redistributable (x64) for the release binaries; Linux when built from source |
 | Game files | Your own copy of Modern Warfare 3 for the Xbox 360 with **title update 24**. OAT ships no game content |
 | To play the results | [CodXe IW5](https://github.com/xecli/codxe) on an Xbox 360 that runs unsigned code (RGH, JTAG or a development kit), or in Xenia Canary. Written fastfiles are unsigned, and CodXe IW5 loads them |
 | For new sounds | The Xbox 360 SDK's `xma2encode` ([Sounds](docs/IW5XenonGuide.md#sounds)) |
@@ -130,7 +130,7 @@ in the repository. [What protects it](docs/IW5XenonZoneCode.md#what-protects-it)
   adds many materials can fail to load. CodXe IW5 lists at most 16 custom maps.
 - `ui_map`, `aitype`, `mptype`, `character` and `xmodelalias` are never loaded by the game from a fastfile, so zones
   containing them are refused.
-- `ModMan` is not in the release zip (it needs an MSVC build with `--modman`).
+- `ModMan` (the upstream GUI) is in the release zip but is experimental upstream and was not tested further for `IW5XENON`.
 - The other games are as upstream; they were not tested further for this release.
 
 More in [Limits](docs/IW5XenonGuide.md#limits).
@@ -147,6 +147,13 @@ fastfile or zone you used.
 Clone with Git (the submodules are needed), then:
 
 - **Windows**: run `generate.bat` and build `build/OpenAssetTools.sln` with Visual Studio 2026.
+  - Visual Studio 2022 or the Build Tools for Visual Studio 2022 (the "Desktop development with C++" workload, MSVC
+    v143 and a Windows 10/11 SDK) also work: run `generate.bat` once (it fetches premake and the submodules), then
+    `build\premake5.exe vs2022` and, in a developer command prompt,
+    `msbuild /m /p:Configuration=Release /p:Platform=x64 build`. The release zip is built this way (Release, x64;
+    upstream releases Win32, but the 32-bit build of this fork does not yet link map zones).
+  - ModMan: add `--modman` to the premake command and run `npm install` and `npm run build` (Node.js with npm 11.10
+    or later) before building.
 - **Linux**: run `generate.sh`, then `./scripts/make-release.sh` (g++ 13 or later with multilib).
 
 The binaries are written to `build/bin/`. The full instructions are in

@@ -1,8 +1,8 @@
 # OAT IW5 Xbox v0.1.0 Beta 1
 
 Based on upstream OpenAssetTools after v0.34.1. Tags of this fork are `xenon-v<version>` so that they never clash
-with upstream tags (this release: `xenon-v0.1.0-beta.1`, a pre-release). The release zip holds Windows x64 binaries
-(MinGW build); see [IW5XenonGuide.md](../IW5XenonGuide.md) to get started.
+with upstream tags (this release: `xenon-v0.1.0-beta.1`, a pre-release). The release zip holds 64-bit Windows binaries
+(MSVC, Release, x64); see [IW5XenonGuide.md](../IW5XenonGuide.md) to get started.
 
 ## Added
 
@@ -15,7 +15,7 @@ with upstream tags (this release: `xenon-v0.1.0-beta.1`, a pre-release). The rel
   - `Linker` and `Unlinker` support `IW5XENON`.
   - `XenonImageConverter` converts images to and from the Xbox 360 texture format.
   - `MapPackager` builds map packages.
-  - `ModMan` knows `IW5XENON` when built from source (it needs an MSVC build with `--modman`; it is not in the release zip).
+  - `ModMan` knows `IW5XENON` (experimental upstream; it is in the release zip, built with `--modman`).
 
 ## Known limits
 
