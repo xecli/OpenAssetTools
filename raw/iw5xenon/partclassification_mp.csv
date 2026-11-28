@@ -17,3 +17,5 @@ J_Elbow_RI,right_arm_lower
 J_Elbow_LE,left_arm_lower
 J_Wrist_RI,right_hand
 J_Wrist_LE,left_hand
+TAG_WEAPON_LEFT,shield
+TAG_SHIELD_BACK,shield

@@ -59,6 +59,7 @@ namespace
     constexpr std::uint16_t COLLISION_NODE_HAS_LEAFS = 0x8000u;
     constexpr std::uint16_t COLLISION_LEAF_TWO_TRIANGLES = 0x8000u;
     constexpr auto PART_BIT_WORDS = 6u;
+    constexpr auto PART_CLASSIFICATION_FILE_MP = "partclassification_mp.csv";
 
     void PutBe16(std::uint8_t* p, const std::uint16_t value)
     {
@@ -469,7 +470,7 @@ namespace
                 return false;
             }
 
-            m_part_classification_state.Load(IW5::HITLOC_NAMES, std::extent_v<decltype(IW5::HITLOC_NAMES)>, m_search_path);
+            const auto& partClassifications = PartClassifications(model.name);
 
             auto rootCount = 0u;
             for (const auto& bone : common.m_bones)
@@ -506,7 +507,7 @@ namespace
                 const auto name = m_script_strings.AddOrGetScriptString(bone.name);
                 registration.AddScriptString(name);
                 PutBe16(names + boneIndex * 2u, static_cast<std::uint16_t>(name));
-                partClassification[boneIndex] = static_cast<std::uint8_t>(m_part_classification_state.GetPartClassificationForBoneName(bone.name));
+                partClassification[boneIndex] = viewHands ? std::uint8_t{0u} : PartClassification(partClassifications, common, partClassification, boneIndex);
 
                 // DObjAnimMat: quaternion, translation, translation weight.
                 auto* mat = baseMat + boneIndex * 32u;
@@ -541,6 +542,34 @@ namespace
             model.boneData[5] = baseMat;
             model.boneInfo = boneInfo;
             return true;
+        }
+
+        // The hit location table of the model: stock multiplayer models (named mp_...) use the multiplayer table, all
+        // others the single-player table, as the stock Xbox 360 data shows.
+        const PartClassificationState& PartClassifications(const std::string& modelName)
+        {
+            constexpr auto hitLocCount = std::extent_v<decltype(IW5::HITLOC_NAMES)>;
+            if (modelName.starts_with("mp_"))
+            {
+                m_part_classification_state_mp.Load(IW5::HITLOC_NAMES, hitLocCount, m_search_path, PART_CLASSIFICATION_FILE_MP);
+                return m_part_classification_state_mp;
+            }
+            m_part_classification_state.Load(IW5::HITLOC_NAMES, hitLocCount, m_search_path);
+            return m_part_classification_state;
+        }
+
+        // A bone the table names gets its hit location; any other bone that of its parent, as in the stock models (the
+        // upstream loaders leave such bones at none). Stock first-person arms have none at all; ApplyBones keeps them so.
+        static std::uint8_t PartClassification(const PartClassificationState& table,
+                                               const XModelCommon& common,
+                                               const std::uint8_t* classified,
+                                               const unsigned boneIndex)
+        {
+            const auto& bone = common.m_bones[boneIndex];
+            const auto own = table.GetPartClassificationForBoneName(bone.name);
+            if (own != 0u || !bone.parentIndex)
+                return static_cast<std::uint8_t>(own);
+            return classified[*bone.parentIndex];
         }
 
         // XBoneInfo: bounds (mid point, half size) of the vertices the bone influences, radius squared.
@@ -974,6 +1003,7 @@ namespace
             const auto quantization = console.quantization.value_or(Quantization(lods));
             std::vector<Material*> materials;
             Bounds modelBounds;
+            auto modelRadius = 0.0f;
 
             for (auto lodIndex = 0u; lodIndex < MAX_LODS; lodIndex++)
             {
@@ -1027,7 +1057,7 @@ namespace
                     for (const auto& object : common.m_objects)
                         materials.push_back(object.materialIndex < lodMaterials.size() ? lodMaterials[object.materialIndex] : nullptr);
                     if (lodIndex == 0u)
-                        AddBounds(modelBounds, common);
+                        AddBounds(modelBounds, modelRadius, common);
                     lodInfo.dist = jXModel.lods[lodIndex].distance;
                     lodInfo.numsurfs = existing->Asset()->count;
                     lodInfo.surfIndex = static_cast<std::uint16_t>(materials.size() - existing->Asset()->count);
@@ -1054,7 +1084,7 @@ namespace
                     PutBe32(surfs->source + 12u + i * 4u, partBits[i]);
 
                 if (lodIndex == 0u)
-                    AddBounds(modelBounds, common);
+                    AddBounds(modelBounds, modelRadius, common);
 
                 lodInfo.dist = jXModel.lods[lodIndex].distance;
                 lodInfo.numsurfs = surfs->count;
@@ -1106,7 +1136,9 @@ namespace
                     model.bounds.midPoint.v[i] = center[i];
                     model.bounds.halfSize.v[i] = halfSize[i];
                 }
-                model.radius = halfSize.norm();
+                // As the stock models: the largest distance of a vertex from the origin, not the half size of the
+                // bounds the upstream loaders use.
+                model.radius = modelRadius;
             }
             model.quantization = quantization;
 
@@ -1135,12 +1167,21 @@ namespace
             return true;
         }
 
-        static void AddBounds(Bounds& bounds, const XModelCommon& common)
+        // The bounds of the LOD's vertices and, in radius, the largest distance of a vertex from the model origin.
+        static void AddBounds(Bounds& bounds, float& radius, const XModelCommon& common)
         {
             for (const auto& object : common.m_objects)
+            {
                 for (const auto& face : object.m_faces)
+                {
                     for (const auto index : face.vertexIndex)
-                        bounds.Add(common.m_vertices[index].coordinates);
+                    {
+                        const auto& coordinates = common.m_vertices[index].coordinates;
+                        bounds.Add(coordinates);
+                        radius = std::max(radius, Eigen::Vector3f(coordinates[0], coordinates[1], coordinates[2]).norm());
+                    }
+                }
+            }
         }
 
         MemoryManager& m_memory;
@@ -1148,6 +1189,7 @@ namespace
         Zone& m_zone;
         ZoneScriptStrings& m_script_strings;
         PartClassificationState m_part_classification_state;
+        PartClassificationState m_part_classification_state_mp;
     };
 } // namespace
 

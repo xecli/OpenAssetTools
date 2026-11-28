@@ -16,6 +16,7 @@ J_Elbow_LE,left_arm_lower
 J_Wrist_RI,right_hand
 J_Wrist_LE,left_hand
 J_MainRoot,torso_lower
-TAG_WEAPON_LEFT,gun
+TAG_WEAPON_LEFT,shield
 TAG_WEAPON_RIGHT,gun
 J_Helmet,helmet
+TAG_SHIELD_BACK,shield

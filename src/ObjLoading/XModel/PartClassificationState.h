@@ -18,6 +18,7 @@ public:
     PartClassificationState();
 
     bool Load(const char** hitLocNames, size_t hitLocNameCount, ISearchPath& searchPath);
+    bool Load(const char** hitLocNames, size_t hitLocNameCount, ISearchPath& searchPath, const std::string& fileName);
 
     [[nodiscard]] unsigned GetPartClassificationForBoneName(const std::string& boneName) const;
 

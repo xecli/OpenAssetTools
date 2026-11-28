@@ -15,15 +15,20 @@ PartClassificationState::PartClassificationState()
 
 bool PartClassificationState::Load(const char** hitLocNames, const size_t hitLocNameCount, ISearchPath& searchPath)
 {
+    return Load(hitLocNames, hitLocNameCount, searchPath, PART_CLASSIFICATION_FILE);
+}
+
+bool PartClassificationState::Load(const char** hitLocNames, const size_t hitLocNameCount, ISearchPath& searchPath, const std::string& fileName)
+{
     if (m_loaded)
         return true;
 
     con::debug("Loading part classification...");
 
-    const auto file = searchPath.Open(PART_CLASSIFICATION_FILE);
+    const auto file = searchPath.Open(fileName);
     if (!file.IsOpen())
     {
-        con::error("Could not load part classification: Failed to open {}", PART_CLASSIFICATION_FILE);
+        con::error("Could not load part classification: Failed to open {}", fileName);
         return false;
     }
 

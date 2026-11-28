@@ -338,3 +338,58 @@ TEST_CASE("IW5 Xbox 360 models keep the stored bone order of their glTF skin", "
     CHECK(strings[model.BoneName(2)] == "j_b");
     CHECK(strings[model.BoneName(3)] == "j_c");
 }
+
+// As the stock models: bones the table does not name take the hit location of their parent (a model named mp_... uses
+// the multiplayer table), and the radius is the largest distance of a vertex from the origin.
+TEST_CASE("IW5 Xbox 360 models inherit hit locations and take the stock radius", "[iw5xenon][system][xmodel]")
+{
+    const nlohmann::json metadata{
+        {"_game",    "iw5"                                          },
+        {"_type",    "xmodel"                                       },
+        {"_version", 2                                              },
+        {"flags",    0                                              },
+        {"type",     "animated"                                     },
+        {"lods",     {{{"file", "skinned.glb"}, {"distance", 250}}}},
+    };
+    MockSearchPath searchPath;
+    searchPath.AddFileData("skinned.glb", SkinnedTriangleGlb());
+    searchPath.AddFileData("xmodel/mp_skinned.json", metadata.dump());
+    searchPath.AddFileData("partclassification_mp.csv", "J_A,torso_lower\n");
+    ModelCreation creation(searchPath);
+    AssetCreationContext context(creation.zone, &creation.creators, &creation.ignored);
+
+    REQUIRE(creation.creators.CreateAsset(ASSET_TYPE_XMODEL, "mp_skinned", context).HasBeenSuccessful());
+    const auto& model = *creation.zone.m_pools.GetAsset<AssetXModel>("mp_skinned")->Asset();
+    REQUIRE(model.boneCount == 4u);
+    const auto* classes = model.boneData[4];
+    CHECK(classes[0] == 0u); // tag_origin: not in the table, no parent
+    CHECK(classes[1] == 5u); // j_a: torso_lower
+    CHECK(classes[2] == 5u); // j_b: inherited from j_a
+    CHECK(classes[3] == 0u); // j_c: inherited from tag_origin
+    CHECK_THAT(model.radius, Catch::Matchers::WithinAbs(19.8997f, 0.001f));
+}
+
+// Stock first-person arms have no hit locations.
+TEST_CASE("IW5 Xbox 360 viewhands have no hit locations", "[iw5xenon][system][xmodel]")
+{
+    const nlohmann::json metadata{
+        {"_game",    "iw5"                                          },
+        {"_type",    "xmodel"                                       },
+        {"_version", 2                                              },
+        {"flags",    0                                              },
+        {"type",     "viewhands"                                    },
+        {"lods",     {{{"file", "skinned.glb"}, {"distance", 250}}}},
+    };
+    MockSearchPath searchPath;
+    searchPath.AddFileData("skinned.glb", SkinnedTriangleGlb());
+    searchPath.AddFileData("xmodel/viewhands_skinned.json", metadata.dump());
+    searchPath.AddFileData("partclassification.csv", "J_A,torso_lower\n");
+    ModelCreation creation(searchPath);
+    AssetCreationContext context(creation.zone, &creation.creators, &creation.ignored);
+
+    REQUIRE(creation.creators.CreateAsset(ASSET_TYPE_XMODEL, "viewhands_skinned", context).HasBeenSuccessful());
+    const auto& model = *creation.zone.m_pools.GetAsset<AssetXModel>("viewhands_skinned")->Asset();
+    REQUIRE(model.boneCount == 4u);
+    for (auto i = 0u; i < 4u; i++)
+        CHECK(model.boneData[4][i] == 0u);
+}
