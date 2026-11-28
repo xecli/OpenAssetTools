@@ -1,10 +1,21 @@
-# ![OpenAssetTools Logo](repo/logo_64_64.png) OpenAssetTools IW5 Xbox 360
+<p align="center"><img src="docs/images/header.jpg" width="888" alt="OpenAssetTools IW5 Xbox 360: fastfile tools for Modern Warfare 3 on Xbox 360"></p>
 
-[![GitHub Release](https://img.shields.io/github/v/release/xecli/openassettools?include_prereleases)](https://github.com/xecli/OpenAssetTools/releases)
-[![GitHub License](https://img.shields.io/github/license/xecli/openassettools)](LICENSE)
-[![Patreon](https://img.shields.io/badge/Patreon-Support-F96854?logo=patreon&logoColor=white)](https://www.patreon.com/c/XeCLI)
+<p align="center">
+  <a href="https://github.com/xecli/OpenAssetTools/releases"><img src="https://img.shields.io/badge/release-xenon--v0.1.0--beta.1-orange" alt="Release xenon-v0.1.0-beta.1"></a>
+  <a href="#requirements"><img src="https://img.shields.io/badge/platform-Xbox%20360%20%7C%20MW3%20TU24-107C10" alt="Platform: Xbox 360, MW3 TU24"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-blue" alt="Licence: GPL-3.0"></a>
+  <a href="https://www.patreon.com/c/XeCLI"><img src="https://img.shields.io/badge/Patreon-Support-F96854?logo=patreon&logoColor=white" alt="Support on Patreon"></a>
+  <!-- DISCORD_INVITE: put the invite code in place of DISCORD_INVITE and move the next line out of this comment.
+  <a href="https://discord.gg/DISCORD_INVITE"><img src="https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
+  -->
+</p>
 
-**Release: OAT IW5 Xbox xenon-v0.1.0-beta.1** (pre-release, tag `xenon-v0.1.0-beta.1`)
+# OpenAssetTools IW5 Xbox 360
+
+**Release: OpenAssetTools IW5 Xbox xenon-v0.1.0-beta.1** (pre-release, tag `xenon-v0.1.0-beta.1`)
+
+**Documentation: [xecli.github.io/OpenAssetTools](https://xecli.github.io/OpenAssetTools/)**, the guide and full
+reference for the IW5 Xbox 360 support.
 
 This fork of [OpenAssetTools](https://github.com/Laupetin/OpenAssetTools) (OAT) adds support for the **Xbox 360 build
 of Call of Duty: Modern Warfare 3, title update 24** (game `IW5XENON`). It reads and writes MW3 Xbox 360 fastfiles for
@@ -12,15 +23,13 @@ every asset type the game loads, dumps them to editable files, builds custom map
 from the console's texture format. It is for modders who make maps and mods for MW3 on the Xbox 360, played with
 [CodXe IW5](https://github.com/xecli/codxe). The other games OAT supports work as they do upstream.
 
-> **Support the project** — The IW5 Xbox 360 support in this fork is built and tested on real hardware by one developer. If it's useful to you, please consider supporting the work on [Patreon](https://www.patreon.com/c/XeCLI).
-
 ## Requirements
 
 | | |
 |---|---|
 | Computer | 64-bit Windows (the release binaries); Linux when built from source |
 | Game files | Your own copy of Modern Warfare 3 for the Xbox 360 with **title update 24**. OAT ships no game content |
-| To play the results | [CodXe IW5](https://github.com/xecli/codxe) on an Xbox 360 that runs unsigned code (RGH, JTAG or a development kit), or in Xenia Canary. Written fastfiles are unsigned, and CodXe loads them |
+| To play the results | [CodXe IW5](https://github.com/xecli/codxe) on an Xbox 360 that runs unsigned code (RGH, JTAG or a development kit), or in Xenia Canary. Written fastfiles are unsigned, and CodXe IW5 loads them |
 | For new sounds | The Xbox 360 SDK's `xma2encode` ([Sounds](docs/IW5XenonGuide.md#sounds)) |
 
 ## Download and install
@@ -47,7 +56,7 @@ MapPackager mp_example
 | Dump (Unlinker) | Lists or dumps a fastfile to files plus a zone definition that links it again; streamed images are read from the game's `imagefile<n>.pak` files. [Unlinking](docs/IW5XenonGuide.md#unlinking-dumping-a-fastfile) |
 | Build (Linker) | Builds fastfiles from files and from assets of loaded stock fastfiles (`-l`); a file replaces the stock asset of the same name, and assets can be referenced instead of shipped (`<type>,,<name>`). [Linking](docs/IW5XenonGuide.md#linking-building-a-fastfile), [Building on a stock fastfile](docs/IW5XenonGuide.md#building-on-a-stock-fastfile) |
 | Map zones | Stock map zones (clip map, world, paths, effects, entities) can be dumped, edited and linked again. [Linking](docs/IW5Xenon.md#linking) |
-| Mod fastfiles | `mod.ff` override zones for CodXe: scripts, rawfiles, string tables, menus, materials, fonts. [Linking](docs/IW5XenonGuide.md#linking-building-a-fastfile) |
+| Mod fastfiles | `mod.ff` override zones for CodXe IW5: scripts, rawfiles, string tables, menus, materials, fonts. [Linking](docs/IW5XenonGuide.md#linking-building-a-fastfile) |
 | Menus | Menu lists decompile to `.menu` text and link back from (edited) text. [Supported asset types](docs/SupportedAssetTypes.md#iw5-xenon-call-of-duty-modern-warfare-3-xbox-360) |
 | Log files | `--log-file <file>` writes the output with the tool version and arguments, for problem reports. [The tools](docs/IW5XenonGuide.md#the-tools) |
 | Safety checks | Zones with assets the game never loads from a fastfile are refused, and map zones that ship an arena file or font get a warning. [Linking](docs/IW5Xenon.md#linking) |
@@ -72,7 +81,7 @@ The full table, with the notes for each asset type, is in
 |---|---|
 | `Unlinker` | Lists and dumps MW3 Xbox 360 fastfiles. [Unlinking](docs/IW5XenonGuide.md#unlinking-dumping-a-fastfile) |
 | `Linker` | Builds MW3 Xbox 360 fastfiles. [Linking](docs/IW5XenonGuide.md#linking-building-a-fastfile) |
-| `MapPackager` (new) | Turns a map folder (map zone, loading screen, optional preview pictures and `map.json`) into a CodXe usermaps package: loading screen and preview zones, `map.arena` and the modes the map's entities support. [Custom maps](docs/IW5XenonGuide.md#custom-maps-mappackager), [MapPackager reference](docs/IW5Xenon.md#mappackager) |
+| `MapPackager` (new) | Turns a map folder (map zone, loading screen, optional preview pictures and `map.json`) into a CodXe IW5 usermaps package: loading screen and preview zones, `map.arena` and the modes the map's entities support. [Custom maps](docs/IW5XenonGuide.md#custom-maps-mappackager), [MapPackager reference](docs/IW5Xenon.md#mappackager) |
 | `XenonImageConverter` (new) | Turns `.png` and `.dds` files into console images (`.xbox360.img`, DXT1 or DXT5 with a full mip chain), and dumped `.dds` images into `.png`. [Images](docs/IW5XenonGuide.md#images) |
 
 ### Fonts
@@ -99,6 +108,7 @@ in the repository. [What protects it](docs/IW5XenonZoneCode.md#what-protects-it)
 
 | Document | Contents |
 |---|---|
+| [Documentation site](https://xecli.github.io/OpenAssetTools/) | The main documentation for the IW5 Xbox 360 support: guide, reference and asset types |
 | [docs/IW5XenonGuide.md](docs/IW5XenonGuide.md) | Start here: the tools, dumping, linking, images, custom maps, fonts, sounds, limits |
 | [docs/IW5Xenon.md](docs/IW5Xenon.md) | Full reference: linking rules, materials and images, font fields and checks, sound checks, MapPackager |
 | [docs/SupportedAssetTypes.md](docs/SupportedAssetTypes.md#iw5-xenon-call-of-duty-modern-warfare-3-xbox-360) | Dump and load support for each asset type |
@@ -110,12 +120,14 @@ in the repository. [What protects it](docs/IW5XenonZoneCode.md#what-protects-it)
 ## Known limits
 
 - Only the TU24 build of MW3 for the Xbox 360 is supported; other title updates, betas and platforms are not.
-- Written fastfiles are unsigned; on the console, load them with CodXe.
+- Written fastfiles are unsigned; on the console, load them with CodXe IW5.
+- **Use offline only:** maps and mods built with it are for private matches, split screen and System Link, not for
+  Xbox Live.
 - Shaders are used as dumped: technique sets can be rebuilt from their dumped files, but not compiled from HLSL.
 - Maps cannot yet be ported from the PC games or other platforms: there is no world asset converter yet. Stock map
   zones can be dumped, edited and linked again.
 - The game's material pool holds 4704 materials and the largest stock maps use nearly all of it, so a map or mod that
-  adds many materials can fail to load. CodXe lists at most 16 custom maps.
+  adds many materials can fail to load. CodXe IW5 lists at most 16 custom maps.
 - `ui_map`, `aitype`, `mptype`, `character` and `xmodelalias` are never loaded by the game from a fastfile, so zones
   containing them are refused.
 - `ModMan` is not in the release zip (it needs an MSVC build with `--modman`).
