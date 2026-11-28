@@ -1,4 +1,4 @@
-# OAT IW5 Xbox v0.1.0 Beta 1
+# OpenAssetTools IW5 Xbox xenon-v0.1.0-beta.1
 
 Based on upstream OpenAssetTools after v0.34.1. Tags of this fork are `xenon-v<version>` so that they never clash
 with upstream tags (this release: `xenon-v0.1.0-beta.1`, a pre-release). The release zip holds 64-bit Windows binaries
@@ -19,6 +19,6 @@ with upstream tags (this release: `xenon-v0.1.0-beta.1`, a pre-release). The rel
 
 ## Known limits
 
-- Written fastfiles are unsigned; on the console, load them with CoD Xe.
+- Written fastfiles are unsigned; on the console, load them with CodXe IW5.
 - Zone load and write code is written by hand rather than generated; see [IW5XenonZoneCode.md](../IW5XenonZoneCode.md).
 - `ui_map`, `aitype`, `mptype`, `character` and `xmodelalias` are never loaded by the game from a fastfile; zones containing them are rejected.
