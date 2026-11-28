@@ -1,9 +1,12 @@
 # ![OpenAssetTools Logo](repo/logo_64_64.png) OpenAssetTools
 
-[![GitHub Release](https://img.shields.io/github/v/release/laupetin/openassettools)](https://github.com/Laupetin/OpenAssetTools/releases/latest)
-[![GitHub commits since latest release](https://img.shields.io/github/commits-since/laupetin/openassettools/latest)](https://github.com/Laupetin/OpenAssetTools/releases/latest)
-[![GitHub branch check runs](https://img.shields.io/github/check-runs/laupetin/openassettools/main)](https://github.com/Laupetin/OpenAssetTools/actions)
-[![GitHub License](https://img.shields.io/github/license/laupetin/openassettools)](https://github.com/Laupetin/OpenAssetTools/blob/main/LICENSE)
+[![GitHub Release](https://img.shields.io/github/v/release/xecli/openassettools?include_prereleases)](https://github.com/xecli/OpenAssetTools/releases)
+[![GitHub License](https://img.shields.io/github/license/xecli/openassettools)](https://github.com/xecli/OpenAssetTools/blob/iw5-xenon-parity/LICENSE)
+
+> **This is a fork of [Laupetin/OpenAssetTools](https://github.com/Laupetin/OpenAssetTools) that adds support for the
+> Xbox 360 build of Modern Warfare 3 (TU24, `IW5XENON`).** Releases of this fork are tagged `xenon-v<version>` and are
+> found on [its releases page](https://github.com/xecli/OpenAssetTools/releases). For the other games, and for the
+> project itself, see upstream. Start with [the IW5 Xbox 360 guide](docs/IW5XenonGuide.md).
 
 OpenAssetTools (OAT) is a work in progress project aiming to create a modding tools suite for older Call Of Duty titles.
 It is not a reimplementation of existing modding tools or related to them but aims to be as compatible as possible in terms of formats and add support for previously unsupported titles.
@@ -14,7 +17,7 @@ It currently offers support for the PC versions of:
 - [IW3 (COD4: Modern Warfare - 2007)](https://en.wikipedia.org/wiki/Call_of_Duty_4:_Modern_Warfare)
 - [IW4 (Modern Warfare 2 - 2009)](https://en.wikipedia.org/wiki/Call_of_Duty:_Modern_Warfare_2)
 - [IW5 (Modern Warfare 3 - 2011)](https://en.wikipedia.org/wiki/Call_of_Duty:_Modern_Warfare_3)
-  - IW5 Xenon: the Xbox 360 build (TU24) of Modern Warfare 3 (`IW5XENON`); see [docs/IW5Xenon.md](docs/IW5Xenon.md)
+  - IW5 Xenon: the Xbox 360 build (TU24) of Modern Warfare 3 (`IW5XENON`), added by this fork; see [the guide](docs/IW5XenonGuide.md) and [the reference](docs/IW5Xenon.md)
 - [QOS (007: Quantum of Solace - 2008)](https://en.wikipedia.org/wiki/007:_Quantum_of_Solace)
 - [T4 (World at War - 2008)](https://en.wikipedia.org/wiki/Call_of_Duty:_World_at_War)
 - [T5 (Black Ops - 2010)](https://en.wikipedia.org/wiki/Call_of_Duty:_Black_Ops)
@@ -38,14 +41,14 @@ Only [a subset of asset types](docs/SupportedAssetTypes.md) can be read from dis
 
 The **XenonImageConverter** tool turns PNG and DDS files into IW5 Xbox 360 images, and dumped DDS files into PNG.
 The **MapPackager** tool builds an IW5 Xbox 360 custom map package (loading screen, preview, arena and mode files) from a
-map folder (see [the IW5 Xenon notes](docs/SupportedAssetTypes.md#iw5-xenon-call-of-duty-modern-warfare-3-xbox-360)).
+map folder (see [MapPackager](docs/IW5Xenon.md#mappackager)).
 
 Additionally, there are a couple of libraries and tools.
 A full list of the subcomponents can be found [here](https://openassettools.dev/guide/components.html).
 
 ## Using the tools
 
-Either download [the latest release from Github](https://github.com/Laupetin/OpenAssetTools/releases/latest) or [build OAT yourself](#building-oat).
+Either download [the latest release of this fork](https://github.com/xecli/OpenAssetTools/releases) (upstream releases are [here](https://github.com/Laupetin/OpenAssetTools/releases/latest)) or [build OAT yourself](#building-oat).
 Building the tools yourself is only recommended if you want to do some changes to the code.
 Otherwise, you are probably better off just using the latest release.
 
