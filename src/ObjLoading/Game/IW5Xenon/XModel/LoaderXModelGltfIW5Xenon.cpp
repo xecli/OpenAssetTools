@@ -30,6 +30,7 @@
 #include <numeric>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -222,6 +223,42 @@ namespace
         return result;
     }
 
+    // A model that shows the surfaces of another model of the zone with other materials, as the stock weapon camo
+    // models do: "surfacesFrom" names that model, "materials" changes its materials, either by name (an object of
+    // base material to new material) or as the whole list (one material per surface of all LODs, in order). The new
+    // model points at the base model's XModelSurfs and bone arrays, so the zone stores them once.
+    struct SharedSurfacesModel
+    {
+        std::string base;
+        std::unordered_map<std::string, std::string> materialsByName;
+        std::optional<std::vector<std::string>> materialList;
+    };
+
+    std::optional<SharedSurfacesModel> TakeSharedSurfacesModel(const nlohmann::json& jRoot, const std::string& assetName)
+    {
+        SharedSurfacesModel result;
+        jRoot.at("surfacesFrom").get_to(result.base);
+        for (const auto& [key, value] : jRoot.items())
+        {
+            if (key != "surfacesFrom" && key != "materials" && !key.starts_with('_') && !key.starts_with('$'))
+            {
+                con::error("xmodel \"{}\": a model with \"surfacesFrom\" takes everything but its materials from the base model, so \"{}\" is not allowed",
+                           assetName,
+                           key);
+                return std::nullopt;
+            }
+        }
+
+        if (const auto materials = jRoot.find("materials"); materials != jRoot.end())
+        {
+            if (materials->is_object())
+                result.materialsByName = materials->get<std::unordered_map<std::string, std::string>>();
+            else
+                result.materialList = materials->get<std::vector<std::string>>();
+        }
+        return result;
+    }
+
     class XModelGltfLoader final : public AssetCreator<AssetXModel>
     {
     public:
@@ -241,6 +278,7 @@ namespace
 
             IW5::JsonXModel jXModel;
             ConsoleModel console;
+            std::optional<SharedSurfacesModel> shared;
             bool badRotationFormulas = false;
             try
             {
@@ -254,15 +292,27 @@ namespace
                     con::error("Tried to load xmodel \"{}\" but did not find expected type xmodel of version 1 or 2", assetName);
                     return AssetCreationResult::Failure();
                 }
-                badRotationFormulas = version == 1u;
-                console = TakeConsoleModel(jRoot);
-                jXModel = jRoot.get<IW5::JsonXModel>();
+                if (jRoot.contains("surfacesFrom"))
+                {
+                    shared = TakeSharedSurfacesModel(jRoot, assetName);
+                    if (!shared)
+                        return AssetCreationResult::Failure();
+                }
+                else
+                {
+                    badRotationFormulas = version == 1u;
+                    console = TakeConsoleModel(jRoot);
+                    jXModel = jRoot.get<IW5::JsonXModel>();
+                }
             }
             catch (const nlohmann::json::exception& e)
             {
                 con::error("Failed to parse json of xmodel \"{}\": {}", assetName, e.what());
                 return AssetCreationResult::Failure();
             }
+
+            if (shared)
+                return CreateSharedSurfacesModel(assetName, *shared, context);
 
             auto* model = m_memory.Alloc<XModel>();
             model->name = m_memory.Dup(assetName.c_str());
@@ -277,6 +327,91 @@ namespace
         }
 
     private:
+        static std::string MaterialName(const Material* material)
+        {
+            if (!material || !material->name)
+                return {};
+            return material->name[0] == ',' ? &material->name[1] : material->name;
+        }
+
+        // The base model's record with the new name and materials. Its bone arrays and XModelSurfs stay shared (the
+        // zone writes a buffer and an asset once and points every later user at it), as in the stock camo models.
+        AssetCreationResult CreateSharedSurfacesModel(const std::string& assetName, const SharedSurfacesModel& shared, AssetCreationContext& context)
+        {
+            auto* baseInfo = context.LoadDependency<AssetXModel>(shared.base);
+            if (!baseInfo)
+            {
+                con::error("xmodel \"{}\": could not load the model \"{}\" it takes its surfaces from", assetName, shared.base);
+                return AssetCreationResult::Failure();
+            }
+            if (baseInfo->IsReference())
+            {
+                con::error("xmodel \"{}\": the model \"{}\" it takes its surfaces from must be built in the same zone", assetName, shared.base);
+                return AssetCreationResult::Failure();
+            }
+
+            const auto& base = *baseInfo->Asset();
+            if (shared.materialList && shared.materialList->size() != base.surfaceCount)
+            {
+                con::error("xmodel \"{}\": \"materials\" has {} entries, the model \"{}\" has {} surfaces",
+                           assetName,
+                           shared.materialList->size(),
+                           shared.base,
+                           base.surfaceCount);
+                return AssetCreationResult::Failure();
+            }
+            for (const auto& name : shared.materialsByName | std::views::keys)
+            {
+                const auto used = std::ranges::any_of(std::span(base.materials, base.surfaceCount),
+                                                      [&name](const Material* material)
+                                                      {
+                                                          return MaterialName(material) == name;
+                                                      });
+                if (!used)
+                {
+                    con::error("xmodel \"{}\": the model \"{}\" has no material \"{}\"", assetName, shared.base, name);
+                    return AssetCreationResult::Failure();
+                }
+            }
+
+            auto* model = m_memory.Alloc<XModel>();
+            *model = base;
+            model->name = m_memory.Dup(assetName.c_str());
+            AssetRegistration<AssetXModel> registration(assetName, model);
+            registration.AddDependency(baseInfo);
+            for (auto* dependency : baseInfo->m_dependencies)
+            {
+                if (dependency->m_type != AssetMaterial::EnumEntry)
+                    registration.AddDependency(dependency);
+            }
+            for (const auto scriptString : baseInfo->m_used_script_strings)
+                registration.AddScriptString(scriptString);
+
+            model->materials = m_memory.Alloc<Material*>(std::max<size_t>(base.surfaceCount, 1u));
+            for (auto i = 0u; i < base.surfaceCount; i++)
+            {
+                std::string name;
+                if (shared.materialList)
+                    name = (*shared.materialList)[i];
+                else
+                {
+                    name = MaterialName(base.materials[i]);
+                    if (const auto replaced = shared.materialsByName.find(name); replaced != shared.materialsByName.end())
+                        name = replaced->second;
+                }
+                if (name.empty())
+                    continue;
+
+                auto* material = context.LoadDependency<AssetMaterial>(name);
+                if (!material)
+                    return AssetCreationResult::Failure();
+                registration.AddDependency(material);
+                model->materials[i] = material->Asset();
+            }
+
+            return AssetCreationResult::Success(context.AddAsset(std::move(registration)));
+        }
+
         std::unique_ptr<XModelCommon> LoadLodFile(const std::string& fileName, const bool badRotationFormulas) const
         {
             const auto file = m_search_path.Open(fileName);
