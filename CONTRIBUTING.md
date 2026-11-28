@@ -1,5 +1,11 @@
 # Contributing to OpenAssetTools
 
+> **About this fork.** This repository is a fork of [OpenAssetTools](https://github.com/Laupetin/OpenAssetTools) that
+> adds support for Modern Warfare 3 on the Xbox 360 (`IW5XENON`). Report problems with the fork, and suggest features
+> for it, in [this repository's issues](https://github.com/xecli/OpenAssetTools/issues). Contributions to OpenAssetTools
+> in general, and to the other games, belong upstream. The rest of this file is upstream's guide; where it says
+> upstream, discussions or Discord, that is for generic OpenAssetTools matters.
+
 Thank you for your interesting in contributing! This project is an effort to make the modding of the classic Call Of
 Duty games more open and available to everyone so contributions are welcome.
 
@@ -18,8 +24,9 @@ please include a detailed report on **how to replicate the bug** to be able to e
 solves the issue.
 
 Bugs are tracked as GitHub issues, so feel free to open one if you encounter a bug. You can avoid duplicates if you use
-the search to see whether somebody else already reported the problem you are encountering. If you are not sure whether
-something is a bug or not, you can always use GitHub discussion or another communication channel to reach out.
+the search to see whether somebody else already reported the problem you are encountering. For this fork, open the
+issue in [this repository](https://github.com/xecli/OpenAssetTools/issues), also when you are not sure whether
+something is a bug.
 
 ### Features
 
@@ -34,6 +41,7 @@ platform) and describe what exactly you are suggesting to be added. Please inclu
 would help you or what you would gain from having this feature. Sometimes times there might already been an idea or
 concept that could tackle a particular use case, that could be discussed there. When a feature is accepted as a
 contribution, the discussion can then be converted to an issue, which then is open for implementation.
+For a feature of this fork, open an issue in [this repository](https://github.com/xecli/OpenAssetTools/issues) instead.
 
 This also includes cases where you would contribute the feature yourself. Just opening up a pull request might have this
 discussion only happen after implementation. That might mean that things would need to be tackled differently or not be
@@ -119,6 +127,9 @@ grant others the same benefits and knowledge that you could base yours on, so ev
 and work.
 
 ## Getting In Touch
+
+For this fork and the IW5 Xbox 360 support, use [this repository's issues](https://github.com/xecli/OpenAssetTools/issues).
+For OpenAssetTools in general (upstream):
 
 The main communication platform for getting in touch regarding OAT
 is [GitHub discussions](https://github.com/Laupetin/OpenAssetTools/discussions) right now. There is no dedicated Discord

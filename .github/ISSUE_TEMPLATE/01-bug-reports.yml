@@ -1,12 +1,13 @@
 name: "🐞 Bug report"
-description: "File a bug report."
+description: "Report a problem with OpenAssetTools IW5 Xbox 360 (IW5XENON)."
 title: "[Bug]: "
 labels: [ bug ]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report a bug!
+        Thanks for taking the time to report a bug! This tracker is for this fork. Problems with OpenAssetTools
+        itself or with the other games belong upstream: https://github.com/Laupetin/OpenAssetTools
   - type: textarea
     id: bug-description
     attributes:
@@ -30,7 +31,7 @@ body:
     attributes:
       label: OpenAssetTools version
       description: The version of OpenAssetTools you encountered the bug with. Can be checked with the `--version` flag. E.g. `./Linker --version`
-      placeholder: v0.x.x
+      placeholder: xenon-v0.1.0-beta.1
   - type: upload
     id: files
     attributes:
@@ -48,9 +49,9 @@ body:
       label: Validations
       description: Before submitting the issue, please make sure you do the following
       options:
-        - label: Read the [Contributing Guidelines](https://github.com/Laupetin/OpenAssetTools/blob/main/CONTRIBUTING.md).
+        - label: Read the [Contributing Guidelines](https://github.com/xecli/OpenAssetTools/blob/main/CONTRIBUTING.md).
           required: true
-        - label: Check that there isn't [already an issue](https://github.com/Laupetin/OpenAssetTools/issues) that reports the same bug to avoid creating a duplicate.
+        - label: Check that there isn't [already an issue](https://github.com/xecli/OpenAssetTools/issues) that reports the same bug to avoid creating a duplicate.
           required: true
         - label: Make sure this is an OpenAssetTools issue and not a bug in the game, a game client you are using or another third party tool.
           required: true
