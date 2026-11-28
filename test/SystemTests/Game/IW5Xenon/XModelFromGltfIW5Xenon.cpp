@@ -11,6 +11,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <cstdint>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <sstream>
 #include <string>
 
@@ -192,4 +193,148 @@ TEST_CASE("IW5 Xbox 360 models use the surfaces of another zone as the JSON desc
     CHECK(model.bounds.halfSize.v[2] == 6.0f);
     CHECK(model.radius == 9.0f);
     CHECK(model.quantization == 0.25f);
+}
+
+// A camo model ("surfacesFrom") points at the surfaces and bone arrays of its base model and has materials of its own.
+TEST_CASE("IW5 Xbox 360 models with surfacesFrom share the base model's surfaces and bones", "[iw5xenon][system][xmodel]")
+{
+    const nlohmann::json base{
+        {"_game",    "iw5"                                          },
+        {"_type",    "xmodel"                                       },
+        {"_version", 2                                              },
+        {"flags",    0                                              },
+        {"lods",     {{{"file", "triangle.glb"}, {"distance", 250}}}},
+    };
+    const nlohmann::json camo{
+        {"_game",        "iw5"                             },
+        {"_type",        "xmodel"                          },
+        {"_version",     2                                 },
+        {"surfacesFrom", "base"                            },
+        {"materials",    {{"material", "camo_material"}}},
+    };
+    MockSearchPath searchPath;
+    searchPath.AddFileData("triangle.glb", TriangleGlb());
+    searchPath.AddFileData("xmodel/base.json", base.dump());
+    searchPath.AddFileData("xmodel/camo.json", camo.dump());
+    ModelCreation creation(searchPath);
+    creation.ignored.m_ignored_asset_lookup.emplace("camo_material", ASSET_TYPE_MATERIAL);
+    AssetCreationContext context(creation.zone, &creation.creators, &creation.ignored);
+
+    REQUIRE(creation.creators.CreateAsset(ASSET_TYPE_XMODEL, "camo", context).HasBeenSuccessful());
+    const auto* baseAsset = creation.zone.m_pools.GetAsset<AssetXModel>("base");
+    const auto* camoAsset = creation.zone.m_pools.GetAsset<AssetXModel>("camo");
+    REQUIRE(baseAsset);
+    REQUIRE(camoAsset);
+    const auto& baseModel = *baseAsset->Asset();
+    const auto& camoModel = *camoAsset->Asset();
+    CHECK(std::string(camoModel.name) == "camo");
+    CHECK(camoModel.lodInfo[0].modelSurfs == baseModel.lodInfo[0].modelSurfs);
+    CHECK(camoModel.lodInfo[0].dist == 250.0f);
+    for (auto i = 0u; i < 6u; i++)
+        CHECK(camoModel.boneData[i] == baseModel.boneData[i]);
+    CHECK(camoModel.radius == baseModel.radius);
+    REQUIRE(camoModel.surfaceCount == 1u);
+    REQUIRE(camoModel.materials[0]);
+    CHECK(std::string(camoModel.materials[0]->name) == ",camo_material");
+    CHECK(std::string(baseModel.materials[0]->name) == ",material");
+}
+
+// A material the base model does not use is refused, so a misspelt name does not leave the base material.
+TEST_CASE("IW5 Xbox 360 models with surfacesFrom refuse materials the base model does not have", "[iw5xenon][system][xmodel]")
+{
+    const nlohmann::json base{
+        {"_game",    "iw5"                                          },
+        {"_type",    "xmodel"                                       },
+        {"_version", 2                                              },
+        {"flags",    0                                              },
+        {"lods",     {{{"file", "triangle.glb"}, {"distance", 250}}}},
+    };
+    const nlohmann::json camo{
+        {"_game",        "iw5"                             },
+        {"_type",        "xmodel"                          },
+        {"_version",     2                                 },
+        {"surfacesFrom", "base"                            },
+        {"materials",    {{"materail", "camo_material"}}},
+    };
+    MockSearchPath searchPath;
+    searchPath.AddFileData("triangle.glb", TriangleGlb());
+    searchPath.AddFileData("xmodel/base.json", base.dump());
+    searchPath.AddFileData("xmodel/camo.json", camo.dump());
+    ModelCreation creation(searchPath);
+    AssetCreationContext context(creation.zone, &creation.creators, &creation.ignored);
+
+    CHECK(creation.creators.CreateAsset(ASSET_TYPE_XMODEL, "camo", context).HasFailed());
+    CHECK_FALSE(creation.zone.m_pools.GetAsset<AssetXModel>("camo"));
+}
+
+namespace
+{
+    // A triangle on a skeleton whose bones are in a stored XModel order that is not breadth first: j_b (a child of
+    // j_a) comes before j_c (a child of the root).
+    std::string SkinnedTriangleGlb()
+    {
+        XModelCommon common;
+        common.m_name = "skinned";
+        common.m_vertices = {
+            {.coordinates = {10, 10, 10}, .normal = {0, 0, 1}, .color = {1, 1, 1, 1}, .uv = {0, 0}},
+            {.coordinates = {12, 10, 10}, .normal = {0, 0, 1}, .color = {1, 1, 1, 1}, .uv = {1, 0}},
+            {.coordinates = {10, 14, 10}, .normal = {0, 0, 1}, .color = {1, 1, 1, 1}, .uv = {0, 1}},
+        };
+        const auto bone = [](const char* name, const std::optional<unsigned> parent, const float z)
+        {
+            return XModelBone{
+                .name = name,
+                .parentIndex = parent,
+                .scale = {1.0f, 1.0f, 1.0f},
+                .globalOffset = {0.0f, 0.0f, z},
+                .localOffset = {0.0f, 0.0f, 0.0f},
+                .globalRotation = {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f},
+                .localRotation = {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f},
+            };
+        };
+        common.m_bones = {bone("tag_origin", std::nullopt, 0.0f), bone("j_a", 0u, 1.0f), bone("j_b", 1u, 2.0f), bone("j_c", 0u, 3.0f)};
+        common.CalculateBoneLocalsFromGlobals();
+        common.m_bone_weight_data.weights = {XModelBoneWeight{.boneIndex = 2u, .weight = 1.0f}};
+        common.m_vertex_bone_weights = {
+            {.weightOffset = 0u, .weightCount = 1u},
+            {.weightOffset = 0u, .weightCount = 1u},
+            {.weightOffset = 0u, .weightCount = 1u},
+        };
+        XModelMaterial material{};
+        material.ApplyDefaults();
+        material.name = "material";
+        common.m_materials.push_back(material);
+        common.m_objects.push_back({.name = "skinned", .materialIndex = 0, .m_faces = {XModelFace{{0, 1, 2}}}});
+        std::ostringstream modelData(std::ios::binary);
+        const gltf::BinOutput modelOutput(modelData);
+        gltf::Writer::CreateWriter(&modelOutput, "iw5xenon", "test")->Write(common);
+        return modelData.str();
+    }
+} // namespace
+
+// A dumped model's bones are in the order the model stored them; linked again, they keep that order.
+TEST_CASE("IW5 Xbox 360 models keep the stored bone order of their glTF skin", "[iw5xenon][system][xmodel]")
+{
+    const nlohmann::json metadata{
+        {"_game",    "iw5"                                          },
+        {"_type",    "xmodel"                                       },
+        {"_version", 2                                              },
+        {"flags",    0                                              },
+        {"type",     "animated"                                     },
+        {"lods",     {{{"file", "skinned.glb"}, {"distance", 250}}}},
+    };
+    MockSearchPath searchPath;
+    searchPath.AddFileData("skinned.glb", SkinnedTriangleGlb());
+    searchPath.AddFileData("xmodel/skinned.json", metadata.dump());
+    ModelCreation creation(searchPath);
+    AssetCreationContext context(creation.zone, &creation.creators, &creation.ignored);
+
+    REQUIRE(creation.creators.CreateAsset(ASSET_TYPE_XMODEL, "skinned", context).HasBeenSuccessful());
+    const auto& model = *creation.zone.m_pools.GetAsset<AssetXModel>("skinned")->Asset();
+    REQUIRE(model.boneCount == 4u);
+    const auto& strings = creation.zone.m_script_strings;
+    CHECK(strings[model.BoneName(0)] == "tag_origin");
+    CHECK(strings[model.BoneName(1)] == "j_a");
+    CHECK(strings[model.BoneName(2)] == "j_b");
+    CHECK(strings[model.BoneName(3)] == "j_c");
 }
