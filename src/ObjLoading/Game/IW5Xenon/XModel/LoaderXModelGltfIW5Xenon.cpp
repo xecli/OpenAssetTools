@@ -100,6 +100,54 @@ namespace
         return packed;
     }
 
+    // IEEE half float, round to nearest (subnormals kept; the stock surface info uses them).
+    std::uint16_t FloatToHalf(const float value)
+    {
+        const auto bits = std::bit_cast<std::uint32_t>(value);
+        const auto sign = static_cast<std::uint16_t>((bits >> 16u) & 0x8000u);
+        const auto magnitude = std::abs(value);
+        if (!(magnitude < 65504.0f))
+            return static_cast<std::uint16_t>(sign | 0x7BFFu);
+        if (magnitude < 6.103515625e-05f) // subnormal: units of 2^-24
+            return static_cast<std::uint16_t>(sign | static_cast<std::uint16_t>(std::lround(magnitude * 16777216.0f)));
+        const auto mbits = std::bit_cast<std::uint32_t>(magnitude);
+        auto half = ((mbits >> 13u) - (112u << 10u));
+        const auto rest = mbits & 0x1FFFu;
+        if (rest > 0x1000u || (rest == 0x1000u && (half & 1u)))
+            half++;
+        return static_cast<std::uint16_t>(sign | std::min(half, 0x7BFFu));
+    }
+
+    // XModel surface info (invHighMipRadius in the game): one half float per surface, which the game's model load
+    // callback (TU24 0x821F9A38; DB_CreateXModelStream in the MP debug build of 2011-10-11, where XModel+0x110 is
+    // named invHighMipRadius) reads for every surface, without a null check, into the image streaming table of the
+    // surface's material. The stock linker's exact rule is not known; this estimate follows the stock data: about
+    // 0.00302 / sqrt(world area / UV area) of the surface (median over 1190 stock mp_alpha surfaces; the stock values
+    // scatter around it by about a factor of two).
+    constexpr float SURFACE_INFO_DENSITY_CONSTANT = 0.0030241f;
+    constexpr float SURFACE_INFO_DEFAULT = 6.1214e-05f; // a common stock value, for surfaces without usable UVs
+
+    std::uint16_t SurfaceInfoForObject(const XModelObject& object, const XModelCommon& common)
+    {
+        double worldArea = 0.0, uvArea = 0.0;
+        for (const auto& face : object.m_faces)
+        {
+            const auto& a = common.m_vertices[face.vertexIndex[0]];
+            const auto& b = common.m_vertices[face.vertexIndex[1]];
+            const auto& c = common.m_vertices[face.vertexIndex[2]];
+            const Eigen::Vector3d pa(a.coordinates[0], a.coordinates[1], a.coordinates[2]);
+            const Eigen::Vector3d pb(b.coordinates[0], b.coordinates[1], b.coordinates[2]);
+            const Eigen::Vector3d pc(c.coordinates[0], c.coordinates[1], c.coordinates[2]);
+            worldArea += 0.5 * (pb - pa).cross(pc - pa).norm();
+            const double du1 = b.uv[0] - a.uv[0], dv1 = b.uv[1] - a.uv[1];
+            const double du2 = c.uv[0] - a.uv[0], dv2 = c.uv[1] - a.uv[1];
+            uvArea += 0.5 * std::abs(du1 * dv2 - dv1 * du2);
+        }
+        if (!(worldArea > 0.0) || !(uvArea > 0.0))
+            return FloatToHalf(SURFACE_INFO_DEFAULT);
+        return FloatToHalf(static_cast<float>(SURFACE_INFO_DENSITY_CONSTANT / std::sqrt(worldArea / uvArea)));
+    }
+
     std::uint16_t BoneWeight16(const float value)
     {
         return static_cast<std::uint16_t>(std::lround(std::clamp(value, 0.0f, 1.0f) * static_cast<float>(std::numeric_limits<std::uint16_t>::max())));
@@ -130,10 +178,15 @@ namespace
         }
     };
 
+    // A vertex of a surface that is no vertex of the file: see PadWeightClasses.
+    constexpr auto PADDING_VERTEX = std::numeric_limits<size_t>::max();
+
     // The vertices and triangles of one surface, in surface order.
     struct SurfaceGeometry
     {
-        std::vector<size_t> vertices; // common vertex indices
+        std::vector<size_t> vertices;      // common vertex indices, or PADDING_VERTEX
+        std::vector<unsigned> weightCount; // of each vertex of a blended surface (1 to 4); empty for a rigid surface
+        unsigned maxWeights = 0u;
         std::vector<std::array<std::uint16_t, 3>> triangles;
     };
 
@@ -461,7 +514,11 @@ namespace
 
         // Bone arrays as the game stores them: names, parents, local quaternions and translations, part
         // classification, base pose; and the per-bone bounds.
-        bool ApplyBones(const IW5::JsonXModel& jXModel, XModel& model, const XModelCommon& common, AssetRegistration<AssetXModel>& registration)
+        bool ApplyBones(const IW5::JsonXModel& jXModel,
+                        XModel& model,
+                        const XModelCommon& common,
+                        const bool skinned,
+                        AssetRegistration<AssetXModel>& registration)
         {
             const auto boneCount = common.m_bones.size();
             if (boneCount > std::numeric_limits<std::uint8_t>::max())
@@ -520,7 +577,7 @@ namespace
                     PutBeFloat(mat + 16u + i * 4u, bone.globalOffset[i]);
                 PutBeFloat(mat + 28u, zeroQuat ? 2.0f : 2.0f / normSquared);
 
-                WriteBoneInfo(boneInfo + boneIndex * 28u, boneIndex, common);
+                WriteBoneInfo(boneInfo + boneIndex * 28u, boneIndex, common, skinned);
 
                 if (boneIndex >= rootCount)
                 {
@@ -572,20 +629,67 @@ namespace
             return classified[*bone.parentIndex];
         }
 
-        // XBoneInfo: bounds (mid point, half size) of the vertices the bone influences, radius squared.
-        static void WriteBoneInfo(std::uint8_t* out, const unsigned boneIndex, const XModelCommon& common)
+        // A model is skinned when its JSON says so (animated, viewhands) or a vertex of it has more than one bone.
+        // Rigid models (weapons, props) are built as the release builds them, which the console has proven.
+        static bool IsSkinned(const IW5::JsonXModel& jXModel, const std::vector<std::unique_ptr<XModelCommon>>& lods)
         {
+            if (jXModel.type.value_or(IW5::JsonXModelType::RIGID) != IW5::JsonXModelType::RIGID)
+                return true;
+            return std::ranges::any_of(lods,
+                                       [](const std::unique_ptr<XModelCommon>& lod)
+                                       {
+                                           return lod
+                                                  && std::ranges::any_of(lod->m_vertex_bone_weights,
+                                                                         [](const XModelVertexBoneWeights& weights)
+                                                                         {
+                                                                             return weights.weightCount > 1u;
+                                                                         });
+                                       });
+        }
+
+        // XBoneInfo: bounds (mid point, half size) and radius squared of the vertices of a bone.
+        // Skinned models: the vertices whose first bone (the bone the stored blend or rigid list names first) is this
+        // bone, in the frame of the bone's base pose, with the bone's origin always inside, as the stock first-person
+        // arms store them (viewhands_delta: all 67 bones within 0.011). A bone no vertex starts with gets zero bounds.
+        // (Stock player bodies store other, symmetric boxes that their mesh does not give.)
+        // Rigid models: every vertex the bone influences, in model space, as the release builds.
+        static void WriteBoneInfo(std::uint8_t* out, const unsigned boneIndex, const XModelCommon& common, const bool skinned)
+        {
+            Eigen::Matrix3f toBone = Eigen::Matrix3f::Identity();
+            Eigen::Vector3f origin = Eigen::Vector3f::Zero();
+            if (skinned)
+            {
+                const auto& bone = common.m_bones[boneIndex];
+                Eigen::Quaternionf rotation(bone.globalRotation.w, bone.globalRotation.x, bone.globalRotation.y, bone.globalRotation.z);
+                if (rotation.squaredNorm() < std::numeric_limits<float>::epsilon())
+                    rotation = Eigen::Quaternionf::Identity();
+                rotation.normalize();
+                toBone = rotation.toRotationMatrix().transpose();
+                origin = Eigen::Vector3f(bone.globalOffset[0], bone.globalOffset[1], bone.globalOffset[2]);
+            }
+
             Bounds bounds;
             bounds.mins.setZero();
             bounds.maxs.setZero();
             for (auto vertexIndex = 0u; vertexIndex < common.m_vertex_bone_weights.size(); vertexIndex++)
             {
                 const auto& vertexWeights = common.m_vertex_bone_weights[vertexIndex];
-                for (auto i = 0u; i < vertexWeights.weightCount; i++)
+                const auto* weights = &common.m_bone_weight_data.weights[vertexWeights.weightOffset];
+                if (!skinned)
                 {
-                    if (common.m_bone_weight_data.weights[vertexWeights.weightOffset + i].boneIndex == boneIndex)
-                        bounds.Add(common.m_vertices[vertexIndex].coordinates);
+                    for (auto i = 0u; i < vertexWeights.weightCount; i++)
+                    {
+                        if (weights[i].boneIndex == boneIndex)
+                            bounds.Add(common.m_vertices[vertexIndex].coordinates);
+                    }
+                    continue;
                 }
+                if (vertexWeights.weightCount == 0u || weights[0].boneIndex != boneIndex)
+                    continue;
+                const auto& coordinates = common.m_vertices[vertexIndex].coordinates;
+                const Eigen::Vector3f local = toBone * (Eigen::Vector3f(coordinates[0], coordinates[1], coordinates[2]) - origin);
+                const float point[3]{local.x(), local.y(), local.z()};
+                bounds.Add(point);
             }
             const Eigen::Vector3f center = (bounds.mins + bounds.maxs) * 0.5f;
             const Eigen::Vector3f halfSize = bounds.maxs - center;
@@ -646,6 +750,7 @@ namespace
                                                          {
                                                              return WeightCount(common, v);
                                                          }));
+            geometry.maxWeights = maxWeights;
             if (maxWeights <= 1u)
                 std::ranges::stable_sort(geometry.vertices,
                                          {},
@@ -660,10 +765,15 @@ namespace
                                          {
                                              return std::max(WeightCount(common, v), 1u);
                                          });
+            if (maxWeights > 1u)
+                PadWeightClasses(geometry, common);
 
             std::unordered_map<size_t, std::uint16_t> local;
             for (auto i = 0uz; i < geometry.vertices.size(); i++)
-                local.emplace(geometry.vertices[i], static_cast<std::uint16_t>(i));
+            {
+                if (geometry.vertices[i] != PADDING_VERTEX)
+                    local.emplace(geometry.vertices[i], static_cast<std::uint16_t>(i));
+            }
             for (const auto& face : object.m_faces)
                 geometry.triangles.push_back({local[face.vertexIndex[0]], local[face.vertexIndex[1]], local[face.vertexIndex[2]]});
 
@@ -678,6 +788,47 @@ namespace
                                          });
             }
             return geometry;
+        }
+
+        // The game skins the blended vertices of a surface one weight count at a time (R_SkinXSurfaceWeight0Quantized to
+        // R_SkinXSurfaceWeight3Quantized), two vertices per step, and writes each pair with 16-byte aligned stores to
+        // where the class starts in the 24-byte output vertices. After a class with an odd vertex count the next class
+        // starts at an address that is not a multiple of 16: its stores land 8 bytes early and every vertex of it is
+        // drawn from shifted data (long flat shards). The stock models avoid this: every weight
+        // class of every blended surface has an even vertex count, an odd one filled up with a vertex of zeros at its
+        // end (zero bytes, bone offset 0, zero weights; no triangle uses it and it sets no part bit). A dump leaves
+        // those vertices out, as no triangle uses them; this puts them back.
+        static void PadWeightClasses(SurfaceGeometry& geometry, const XModelCommon& common)
+        {
+            std::vector<size_t> vertices;
+            vertices.reserve(geometry.vertices.size() + 4u);
+            geometry.weightCount.clear();
+            geometry.weightCount.reserve(geometry.vertices.size() + 4u);
+
+            auto classStart = 0uz;
+            auto classCount = 0u;
+            const auto closeClass = [&vertices, &geometry, &classStart, &classCount]
+            {
+                if ((vertices.size() - classStart) % 2u != 0u)
+                {
+                    vertices.push_back(PADDING_VERTEX);
+                    geometry.weightCount.push_back(classCount);
+                }
+                classStart = vertices.size();
+            };
+            for (const auto vertex : geometry.vertices)
+            {
+                const auto count = std::max(WeightCount(common, vertex), 1u);
+                if (count != classCount)
+                {
+                    closeClass();
+                    classCount = count;
+                }
+                vertices.push_back(vertex);
+                geometry.weightCount.push_back(count);
+            }
+            closeClass();
+            geometry.vertices = std::move(vertices);
         }
 
         SurfaceCollisionTree* CreateTree(const XModelCommon& common, const SurfaceGeometry& geometry, const size_t triOffset, const size_t triCount)
@@ -761,8 +912,16 @@ namespace
         void CreateBlends(XSurface& surface, const XModelCommon& common, const SurfaceGeometry& geometry, std::uint32_t (&partBits)[PART_BIT_WORDS])
         {
             std::vector<std::uint16_t> blends;
-            for (const auto vertex : geometry.vertices)
+            for (auto v = 0uz; v < geometry.vertices.size(); v++)
             {
+                const auto vertex = geometry.vertices[v];
+                if (vertex == PADDING_VERTEX)
+                {
+                    // Bone offset 0 and zero weights, as in the stock models; no part bit.
+                    surface.blendCounts[geometry.weightCount[v] - 1u]++;
+                    blends.insert(blends.end(), geometry.weightCount[v] * 2u - 1u, std::uint16_t{0u});
+                    continue;
+                }
                 const auto& vertexWeights = common.m_vertex_bone_weights[vertex];
                 const auto count = std::max(vertexWeights.weightCount, 1u);
                 surface.blendCounts[count - 1u]++;
@@ -788,9 +947,12 @@ namespace
         {
             const auto stride = surface.vertexStride;
             surface.vertices = AllocBytes<std::uint8_t>(geometry.vertices.size() * stride);
+            std::memset(surface.vertices, 0, geometry.vertices.size() * stride);
             for (auto i = 0uz; i < geometry.vertices.size(); i++)
             {
                 const auto index = geometry.vertices[i];
+                if (index == PADDING_VERTEX)
+                    continue;
                 const auto& vertex = common.m_vertices[index];
                 const auto& tangent = tangents.m_tangents[index];
                 const auto& binormal = tangents.m_binormals[index];
@@ -833,7 +995,7 @@ namespace
             return std::ranges::all_of(geometry.vertices,
                                        [&common](const size_t v)
                                        {
-                                           return PackColor(common.m_vertices[v].color) == 0xFFFFFFFFu;
+                                           return v == PADDING_VERTEX || PackColor(common.m_vertices[v].color) == 0xFFFFFFFFu;
                                        });
         }
 
@@ -862,7 +1024,7 @@ namespace
                 return false;
             }
 
-            const auto maxWeights = WeightCount(common, geometry.vertices.back());
+            const auto maxWeights = geometry.maxWeights;
             if (maxWeights > 4u)
             {
                 con::error("Models must not have vertices that are influenced by more than 4 bones");
@@ -997,11 +1159,13 @@ namespace
                 AutoGenerateArmature(armature, jXModel);
                 boneSource = &armature;
             }
-            if (!ApplyBones(jXModel, model, *boneSource, registration))
+            const auto skinned = IsSkinned(jXModel, lods);
+            if (!ApplyBones(jXModel, model, *boneSource, skinned, registration))
                 return false;
 
             const auto quantization = console.quantization.value_or(Quantization(lods));
             std::vector<Material*> materials;
+            std::vector<std::uint16_t> surfaceInfo;
             Bounds modelBounds;
             auto modelRadius = 0.0f;
 
@@ -1020,6 +1184,7 @@ namespace
                     const auto first = materials.size();
                     if (!UseOtherZoneSurfaces(consoleLod, lodIndex, model, materials, context, registration))
                         return false;
+                    surfaceInfo.resize(materials.size(), FloatToHalf(SURFACE_INFO_DEFAULT));
                     lodInfo.dist = jXModel.lods[lodIndex].distance;
                     lodInfo.numsurfs = static_cast<std::uint16_t>(materials.size() - first);
                     lodInfo.surfIndex = static_cast<std::uint16_t>(first);
@@ -1055,7 +1220,10 @@ namespace
                         return false;
                     }
                     for (const auto& object : common.m_objects)
+                    {
                         materials.push_back(object.materialIndex < lodMaterials.size() ? lodMaterials[object.materialIndex] : nullptr);
+                        surfaceInfo.push_back(SurfaceInfoForObject(object, common));
+                    }
                     if (lodIndex == 0u)
                         AddBounds(modelBounds, modelRadius, common);
                     lodInfo.dist = jXModel.lods[lodIndex].distance;
@@ -1079,6 +1247,7 @@ namespace
                     if (!CreateSurface(surfs->surfaces[i], object, common, tangents, quantization, partBits))
                         return false;
                     materials.push_back(object.materialIndex < lodMaterials.size() ? lodMaterials[object.materialIndex] : nullptr);
+                    surfaceInfo.push_back(SurfaceInfoForObject(object, common));
                 }
                 for (auto i = 0u; i < PART_BIT_WORDS; i++)
                     PutBe32(surfs->source + 12u + i * 4u, partBits[i]);
@@ -1102,6 +1271,12 @@ namespace
             model.surfaceCount = static_cast<std::uint8_t>(materials.size());
             model.materials = m_memory.Alloc<Material*>(std::max<size_t>(materials.size(), 1u));
             std::ranges::copy(materials, model.materials);
+            if (skinned && !materials.empty())
+            {
+                model.surfaceInfo = AllocBytes<std::uint8_t>(materials.size() * 2u);
+                for (auto i = 0uz; i < materials.size(); i++)
+                    PutBe16(model.surfaceInfo + i * 2u, surfaceInfo[i]);
+            }
 
             model.scale = 1.0f;
             model.numLods = static_cast<std::uint8_t>(lods.size());
@@ -1164,7 +1339,36 @@ namespace
                 registration.AddDependency(physCollmap);
                 model.physCollmap = physCollmap->Asset();
             }
+            if (skinned)
+                model.memUsage = MemUsage(model);
             return true;
+        }
+
+        // XModel memUsage: as the stock models, the bytes of the record, its arrays and its surfaces (record, vertices,
+        // triangles, blends and rigid lists of each LOD's XModelSurfs). Within about 80 bytes of the stock values,
+        // which also count names and alignment.
+        static std::int32_t MemUsage(const XModel& model)
+        {
+            const size_t nonRoots = model.boneCount > model.rootBoneCount ? model.boneCount - model.rootBoneCount : 0u;
+            size_t bytes = 292u + model.surfaceCount * (4u + 2u) + model.boneCount * (2u + 1u + 32u + 28u) + nonRoots * (1u + 8u + 12u);
+            const XModelSurfs* counted[MAX_LODS]{};
+            for (auto lod = 0u; lod < MAX_LODS && lod < model.numLods; lod++)
+            {
+                const auto* surfs = model.lodInfo[lod].modelSurfs;
+                if (!surfs || !surfs->surfaces || std::ranges::find(counted, surfs) != std::end(counted))
+                    continue;
+                counted[lod] = surfs;
+                for (auto i = 0u; i < surfs->count; i++)
+                {
+                    const auto& surface = surfs->surfaces[i];
+                    size_t blendWords = 0u;
+                    for (auto n = 0u; n < 4u; n++)
+                        blendWords += static_cast<size_t>(std::max<std::int16_t>(surface.blendCounts[n], 0)) * (2u * n + 1u);
+                    bytes += 128u + static_cast<size_t>(surface.vertexCount) * surface.vertexStride + surface.triangleCount * 6u + blendWords * 2u
+                             + surface.rigidCount * 12u;
+                }
+            }
+            return static_cast<std::int32_t>(std::min<size_t>(bytes, std::numeric_limits<std::int32_t>::max()));
         }
 
         // The bounds of the LOD's vertices and, in radius, the largest distance of a vertex from the model origin.
