@@ -630,7 +630,8 @@ namespace
         }
 
         // A model is skinned when its JSON says so (animated, viewhands) or a vertex of it has more than one bone.
-        // Rigid models (weapons, props) are built as the release builds them, which the console has proven.
+        // Only the bone bounds depend on it: rigid models (weapons, props) keep the bounds the release builds give
+        // them, which the console has proven.
         static bool IsSkinned(const IW5::JsonXModel& jXModel, const std::vector<std::unique_ptr<XModelCommon>>& lods)
         {
             if (jXModel.type.value_or(IW5::JsonXModelType::RIGID) != IW5::JsonXModelType::RIGID)
@@ -1271,7 +1272,7 @@ namespace
             model.surfaceCount = static_cast<std::uint8_t>(materials.size());
             model.materials = m_memory.Alloc<Material*>(std::max<size_t>(materials.size(), 1u));
             std::ranges::copy(materials, model.materials);
-            if (skinned && !materials.empty())
+            if (!materials.empty())
             {
                 model.surfaceInfo = AllocBytes<std::uint8_t>(materials.size() * 2u);
                 for (auto i = 0uz; i < materials.size(); i++)
@@ -1339,8 +1340,7 @@ namespace
                 registration.AddDependency(physCollmap);
                 model.physCollmap = physCollmap->Asset();
             }
-            if (skinned)
-                model.memUsage = MemUsage(model);
+            model.memUsage = MemUsage(model);
             return true;
         }
 

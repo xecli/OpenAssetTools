@@ -502,9 +502,9 @@ TEST_CASE("IW5 Xbox 360 blended surfaces have an even vertex count for every wei
     CHECK(model.lodInfo[0].modelSurfs->source[12u] == 0x70u);
 }
 
-// The game reads one half float per surface (XModel surface info), and every stock model has its memory use. Skinned
-// models get both; rigid models are built as the release builds them.
-TEST_CASE("IW5 Xbox 360 skinned models built from glTF have surface info and memory use", "[iw5xenon][system][xmodel]")
+// The game reads one half float per surface (XModel surface info) of every model it loads, without a null check, and
+// every stock model has its memory use. Skinned and rigid models get both.
+TEST_CASE("IW5 Xbox 360 models built from glTF have surface info and memory use", "[iw5xenon][system][xmodel]")
 {
     const auto metadata = [](const char* file, const char* type)
     {
@@ -534,6 +534,8 @@ TEST_CASE("IW5 Xbox 360 skinned models built from glTF have surface info and mem
 
     REQUIRE(creation.creators.CreateAsset(ASSET_TYPE_XMODEL, "triangle", context).HasBeenSuccessful());
     const auto& rigid = *creation.zone.m_pools.GetAsset<AssetXModel>("triangle")->Asset();
-    CHECK_FALSE(rigid.surfaceInfo);
-    CHECK(rigid.memUsage == 0);
+    REQUIRE(rigid.surfaceCount == 1u);
+    REQUIRE(rigid.surfaceInfo);
+    CHECK(Be16(rigid.surfaceInfo) != 0u);
+    CHECK(rigid.memUsage > 292);
 }
