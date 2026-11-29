@@ -393,3 +393,147 @@ TEST_CASE("IW5 Xbox 360 viewhands have no hit locations", "[iw5xenon][system][xm
     for (auto i = 0u; i < 4u; i++)
         CHECK(model.boneData[4][i] == 0u);
 }
+
+namespace
+{
+    // A triangle whose vertices are blended: one vertex with one bone, two with two bones.
+    std::string BlendedTriangleGlb()
+    {
+        XModelCommon common;
+        common.m_name = "blended";
+        common.m_vertices = {
+            {.coordinates = {10, 10, 10}, .normal = {0, 0, 1}, .color = {1, 1, 1, 1}, .uv = {0, 0}},
+            {.coordinates = {12, 10, 10}, .normal = {0, 0, 1}, .color = {1, 1, 1, 1}, .uv = {1, 0}},
+            {.coordinates = {10, 14, 10}, .normal = {0, 0, 1}, .color = {1, 1, 1, 1}, .uv = {0, 1}},
+        };
+        const auto bone = [](const char* name, const std::optional<unsigned> parent, const float z)
+        {
+            return XModelBone{
+                .name = name,
+                .parentIndex = parent,
+                .scale = {1.0f, 1.0f, 1.0f},
+                .globalOffset = {0.0f, 0.0f, z},
+                .localOffset = {0.0f, 0.0f, 0.0f},
+                .globalRotation = {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f},
+                .localRotation = {.x = 0.0f, .y = 0.0f, .z = 0.0f, .w = 1.0f},
+            };
+        };
+        common.m_bones = {bone("tag_origin", std::nullopt, 0.0f), bone("j_a", 0u, 1.0f), bone("j_b", 1u, 2.0f), bone("j_c", 2u, 3.0f)};
+        common.CalculateBoneLocalsFromGlobals();
+        common.m_bone_weight_data.weights = {
+            XModelBoneWeight{.boneIndex = 1u, .weight = 1.0f },
+            XModelBoneWeight{.boneIndex = 1u, .weight = 0.75f},
+            XModelBoneWeight{.boneIndex = 2u, .weight = 0.25f},
+            XModelBoneWeight{.boneIndex = 2u, .weight = 0.5f },
+            XModelBoneWeight{.boneIndex = 3u, .weight = 0.5f },
+        };
+        common.m_vertex_bone_weights = {
+            {.weightOffset = 0u, .weightCount = 1u},
+            {.weightOffset = 1u, .weightCount = 2u},
+            {.weightOffset = 3u, .weightCount = 2u},
+        };
+        XModelMaterial material{};
+        material.ApplyDefaults();
+        material.name = "material";
+        common.m_materials.push_back(material);
+        common.m_objects.push_back({.name = "blended", .materialIndex = 0, .m_faces = {XModelFace{{0, 1, 2}}}});
+        std::ostringstream modelData(std::ios::binary);
+        const gltf::BinOutput modelOutput(modelData);
+        gltf::Writer::CreateWriter(&modelOutput, "iw5xenon", "test")->Write(common);
+        return modelData.str();
+    }
+
+    std::uint16_t Be16(const std::uint8_t* p)
+    {
+        return static_cast<std::uint16_t>(p[0] << 8u | p[1]);
+    }
+} // namespace
+
+// The game skins blended vertices in pairs and needs an even vertex count for every weight count of a surface; the
+// stock models fill an odd one up with a vertex of zeros that no triangle uses. Without it the game draws the vertices
+// of the following weight counts from shifted data.
+TEST_CASE("IW5 Xbox 360 blended surfaces have an even vertex count for every weight count", "[iw5xenon][system][xmodel]")
+{
+    const nlohmann::json metadata{
+        {"_game",    "iw5"                                          },
+        {"_type",    "xmodel"                                       },
+        {"_version", 2                                              },
+        {"flags",    0                                              },
+        {"type",     "animated"                                     },
+        {"lods",     {{{"file", "blended.glb"}, {"distance", 250}}}},
+    };
+    MockSearchPath searchPath;
+    searchPath.AddFileData("blended.glb", BlendedTriangleGlb());
+    searchPath.AddFileData("xmodel/blended.json", metadata.dump());
+    ModelCreation creation(searchPath);
+    AssetCreationContext context(creation.zone, &creation.creators, &creation.ignored);
+
+    REQUIRE(creation.creators.CreateAsset(ASSET_TYPE_XMODEL, "blended", context).HasBeenSuccessful());
+    const auto& model = *creation.zone.m_pools.GetAsset<AssetXModel>("blended")->Asset();
+    REQUIRE(model.lodInfo[0].modelSurfs);
+    REQUIRE(model.lodInfo[0].modelSurfs->surfaces);
+    const auto& surface = model.lodInfo[0].modelSurfs->surfaces[0];
+
+    // One real vertex with one bone and the fill vertex; two vertices with two bones.
+    CHECK(surface.blendCounts[0] == 2);
+    CHECK(surface.blendCounts[1] == 2);
+    CHECK(surface.blendCounts[2] == 0);
+    CHECK(surface.blendCounts[3] == 0);
+    REQUIRE(surface.vertexCount == 4u);
+    REQUIRE(surface.vertexStride == 20u);
+    CHECK(Be16(surface.source + 0x02u) == 4u);
+    CHECK(Be16(surface.source + 0x10u) == 2u);
+    CHECK(Be16(surface.source + 0x12u) == 2u);
+
+    // The fill vertex is the last of its weight count: zero bytes, bone offset 0.
+    REQUIRE(surface.vertices);
+    for (auto i = 0u; i < 20u; i++)
+        CHECK(surface.vertices[20u + i] == 0u);
+    REQUIRE(surface.blends);
+    CHECK(Be16(surface.blends) == 1u * 64u); // the real vertex: j_a
+    CHECK(Be16(surface.blends + 2u) == 0u);  // the fill vertex
+
+    // No triangle uses it, and it sets no part bit (bone 0 has no vertex here).
+    REQUIRE(surface.triangleCount == 1u);
+    REQUIRE(surface.triangles);
+    for (auto i = 0u; i < 3u; i++)
+        CHECK(Be16(surface.triangles + i * 2u) != 1u);
+    CHECK(surface.source[0x68u] == 0x70u); // bones 1, 2 and 3
+    CHECK(model.lodInfo[0].modelSurfs->source[12u] == 0x70u);
+}
+
+// The game reads one half float per surface (XModel surface info), and every stock model has its memory use. Skinned
+// models get both; rigid models are built as the release builds them.
+TEST_CASE("IW5 Xbox 360 skinned models built from glTF have surface info and memory use", "[iw5xenon][system][xmodel]")
+{
+    const auto metadata = [](const char* file, const char* type)
+    {
+        return nlohmann::json{
+            {"_game",    "iw5"                               },
+            {"_type",    "xmodel"                            },
+            {"_version", 2                                   },
+            {"flags",    0                                   },
+            {"type",     type                                },
+            {"lods",     {{{"file", file}, {"distance", 250}}}},
+        };
+    };
+    MockSearchPath searchPath;
+    searchPath.AddFileData("skinned.glb", SkinnedTriangleGlb());
+    searchPath.AddFileData("triangle.glb", TriangleGlb());
+    searchPath.AddFileData("xmodel/skinned.json", metadata("skinned.glb", "animated").dump());
+    searchPath.AddFileData("xmodel/triangle.json", metadata("triangle.glb", "rigid").dump());
+    ModelCreation creation(searchPath);
+    AssetCreationContext context(creation.zone, &creation.creators, &creation.ignored);
+
+    REQUIRE(creation.creators.CreateAsset(ASSET_TYPE_XMODEL, "skinned", context).HasBeenSuccessful());
+    const auto& skinned = *creation.zone.m_pools.GetAsset<AssetXModel>("skinned")->Asset();
+    REQUIRE(skinned.surfaceCount == 1u);
+    REQUIRE(skinned.surfaceInfo);
+    CHECK(Be16(skinned.surfaceInfo) != 0u);
+    CHECK(skinned.memUsage > 292);
+
+    REQUIRE(creation.creators.CreateAsset(ASSET_TYPE_XMODEL, "triangle", context).HasBeenSuccessful());
+    const auto& rigid = *creation.zone.m_pools.GetAsset<AssetXModel>("triangle")->Asset();
+    CHECK_FALSE(rigid.surfaceInfo);
+    CHECK(rigid.memUsage == 0);
+}
