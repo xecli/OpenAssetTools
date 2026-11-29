@@ -87,10 +87,28 @@ of the other games:
   stock model that has these bones does. Checked against all 288 stock models with a part classification in the
   TU24 dumps (MP and single-player bodies alike).
 
+Skinned models (type `animated` or `viewhands`, or any vertex with more than one bone) also get, as the stock ones:
+
+- **even weight classes.** The game skins the blended vertices of a surface one weight count at a time, two vertices
+  per step, and writes each pair with 16-byte aligned stores into 24-byte output vertices. After a class with an odd
+  vertex count the next class starts 8 bytes off, its stores land 8 bytes early and all its vertices are drawn from
+  shifted data (the model shows as long flat shards). Every stock blended surface therefore has an even vertex count
+  for each weight count, an odd one filled up with a vertex of zeros that no triangle uses. A glTF file does not keep
+  those vertices, so the Linker adds them again. A stock body linked from its dump has the stock vertex counts, blend
+  data, positions and triangles byte for byte;
+- **bone bounds** (`boneInfo`) relative to each bone, from the vertices whose first bone it is (stock first-person arms
+  match within 0.011 units; stock player bodies store other, symmetric boxes that their mesh does not give);
+- the per-surface **surfaceInfo** (one half float per surface, which the game reads for every surface when it loads the
+  model), estimated from the surface's world and texture area as the stock values scatter around, and **memUsage**.
+
+Rigid models (weapons, props) are built as before.
+
 Known differences from the stock models that remain:
 
-- the **bone bounds** (`boneInfo`) are in model space, while the stock models store them relative to each bone;
-- **memUsage** is 0 and the per-surface **surfaceInfo** is not written;
+- rigid models: the **bone bounds** are in model space, **memUsage** is 0 and **surfaceInfo** is not written;
+- the bone pose goes through glTF as float32 local transforms, so a model linked from its dump has its local
+  quaternions within 1 of 32767 per component and its translations and base pose within 0.002 units of the stock ones;
+- tangents are computed by the Linker, so packed tangents (and a few binormal signs) differ from the stock ones;
 - stock models whose bones are all at no hit location although the table names some of them (heads, which take their
   hit locations from the body they are attached to, and some props) get the table's hit locations;
 - stock surfaces can hold a few vertices no triangle uses; a glTF file does not keep them, so such a model's bounds
