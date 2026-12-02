@@ -405,38 +405,19 @@ void Loader_XAnimParts::LoadPointer(XAnimParts** asset)
         const auto pointerType = GetZonePointerType(*asset);
         if (pointerType == ZonePointerType::FOLLOWING || pointerType == ZonePointerType::INSERT)
         {
-#ifdef ARCH_x86
-            *asset = m_stream.Alloc<XAnimParts>(4u);
-#else
             *asset = m_stream.AllocOutOfBlock<XAnimParts>(4u);
-#endif
-            XAnimParts** inserted = nullptr;
-#ifndef ARCH_x86
             uintptr_t insertedLookup = 0u;
-#endif
             if (pointerType == ZonePointerType::INSERT)
-#ifdef ARCH_x86
-                inserted = m_stream.InsertPointerNative<XAnimParts>();
-#else
                 insertedLookup = m_stream.InsertPointerAliasLookup();
-#endif
             LoadStructure(**asset);
             LoadBody(**asset);
             Link(asset);
-            if (inserted)
-                *inserted = *asset;
-#ifndef ARCH_x86
             if (pointerType == ZonePointerType::INSERT)
                 m_stream.SetInsertedPointerAliasLookup(insertedLookup, *asset);
-#endif
         }
         else
         {
-#ifdef ARCH_x86
-            *asset = m_stream.ConvertOffsetToAliasNative(*asset);
-#else
             *asset = m_stream.ConvertOffsetToAliasLookup(*asset);
-#endif
         }
     }
     m_stream.PopBlock();

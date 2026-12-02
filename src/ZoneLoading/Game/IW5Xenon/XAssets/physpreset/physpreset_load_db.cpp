@@ -49,13 +49,8 @@ XAssetInfo<IW5::PhysPreset>* Loader_PhysPreset::Load(IW5::PhysPreset** asset)
 
 void Loader_PhysPreset::LoadStructure(IW5::PhysPreset& asset)
 {
-    // On x86 the asset is allocated in the active TEMP block, so a FillPtr
-    // would clear its destination before copying from the same bytes. The
-    // direct load is block-aware in this case. On x64 the asset is outside
-    // the block and the fill accessor preserves the compact wire layout.
-#ifdef ARCH_x86
-    m_stream.Load(&asset);
-#else
+    // The asset is allocated outside the block on every host, so the fill accessor
+    // reads the compact big-endian wire layout whatever the native pointer size.
     const auto fill = m_stream.LoadWithFill(PHYSPRESET_WIRE_SIZE);
     fill.FillPtr(asset.name, 0u);
     fill.Fill(asset.type, 4u);
@@ -75,7 +70,6 @@ void Loader_PhysPreset::LoadStructure(IW5::PhysPreset& asset)
     fill.Fill(asset.pitchType, 60u);
     fill.Fill(asset.tempDefaultToCylinder, 64u);
     fill.Fill(asset.perSurfaceSndAlias, 65u);
-#endif
     EndianSwapPhysPreset(asset);
 }
 
@@ -97,38 +91,19 @@ void Loader_PhysPreset::LoadPointer(IW5::PhysPreset** asset)
         const auto pointerType = GetZonePointerType(*asset);
         if (pointerType == ZonePointerType::FOLLOWING || pointerType == ZonePointerType::INSERT)
         {
-#ifdef ARCH_x86
-            *asset = m_stream.Alloc<IW5::PhysPreset>(4u);
-#else
             *asset = m_stream.AllocOutOfBlock<IW5::PhysPreset>(4u);
-#endif
-            IW5::PhysPreset** inserted = nullptr;
-#ifndef ARCH_x86
             uintptr_t insertedLookup = 0u;
-#endif
             if (pointerType == ZonePointerType::INSERT)
-#ifdef ARCH_x86
-                inserted = m_stream.InsertPointerNative<IW5::PhysPreset>();
-#else
                 insertedLookup = m_stream.InsertPointerAliasLookup();
-#endif
             LoadStructure(**asset);
             LoadBody(**asset);
             Link(asset);
-            if (inserted)
-                *inserted = *asset;
-#ifndef ARCH_x86
             if (pointerType == ZonePointerType::INSERT)
                 m_stream.SetInsertedPointerAliasLookup(insertedLookup, *asset);
-#endif
         }
         else
         {
-#ifdef ARCH_x86
-            *asset = m_stream.ConvertOffsetToAliasNative(*asset);
-#else
             *asset = m_stream.ConvertOffsetToAliasLookup(*asset);
-#endif
         }
     }
     m_stream.PopBlock();

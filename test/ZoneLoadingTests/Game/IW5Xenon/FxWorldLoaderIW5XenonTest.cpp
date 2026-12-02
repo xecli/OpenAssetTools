@@ -242,3 +242,37 @@ TEST_CASE("IW5 Xenon FxWorld INSERT preserves duplicate-name identity", "[iw5][x
         REQUIRE(buffer.size == 0u);
     }
 }
+
+TEST_CASE("IW5 Xenon FxWorld resolves a glass physics alias to an earlier definition on every host", "[iw5][xbox][parser]")
+{
+    // Two definitions; the second physPreset is an alias of the first one's slot. The definition
+    // roots are copied out of the block, so the alias must resolve through the pointer lookup on
+    // 32-bit hosts too (the block still holds the wire selector there).
+    std::vector<std::uint8_t> b(116u, 0);
+    Word(b, 0, 0xFFFFFFFFu);
+    Word(b, 12, 2);
+    Word(b, 52, 0xFFFFFFFFu);
+    b.push_back('w');
+    b.push_back(0);
+    // VIRTUAL block: "w" at 0, the definition roots aligned to 4, so definition 0 physPreset is at 0x24.
+    const auto roots = b.size();
+    b.resize(roots + 2u * 44u, 0);
+    Word(b, roots + 0x20u, 0xFFFFFFFFu);
+    Word(b, roots + 44u + 0x20u, 0x30000024u + 1u);
+    const auto preset = b.size();
+    b.resize(preset + 68u, 0);
+    Word(b, preset, 0xFFFFFFFFu);
+    b.push_back('a');
+    b.push_back(0);
+    Context c(b);
+    Loader_FxWorld loader(c.zone, *c.stream, c.load);
+    auto* world = Following();
+    auto* info = loader.Load(&world);
+    REQUIRE(info != nullptr);
+    REQUIRE(c.input.position == b.size());
+    REQUIRE(world->definitionCount == 2u);
+    REQUIRE(world->definitions[0].physics != nullptr);
+    REQUIRE(std::string(world->definitions[0].physics->name) == "a");
+    REQUIRE(world->definitions[1].physics == world->definitions[0].physics);
+    REQUIRE(info->m_dependencies.size() == 1u);
+}

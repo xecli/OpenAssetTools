@@ -29,15 +29,11 @@ XAssetInfo<IW5::RawFile>* Loader_RawFile::Load(IW5::RawFile** asset)
 
 void Loader_RawFile::LoadStructure(IW5::RawFile& asset)
 {
-#ifdef ARCH_x86
-    m_stream.Load(&asset);
-#else
     const auto fill = m_stream.LoadWithFill(16u);
     fill.FillPtr(asset.name, 0u);
     fill.Fill(asset.compressedLen, 4u);
     fill.Fill(asset.len, 8u);
     fill.FillPtr(asset.buffer, 12u);
-#endif
 
     EndianSwapRawFile(asset);
 
@@ -72,41 +68,22 @@ void Loader_RawFile::LoadPointer(IW5::RawFile** asset)
         const auto pointerType = GetZonePointerType(*asset);
         if (pointerType == ZonePointerType::FOLLOWING || pointerType == ZonePointerType::INSERT)
         {
-#ifdef ARCH_x86
-            *asset = m_stream.Alloc<IW5::RawFile>(4u);
-#else
             *asset = m_stream.AllocOutOfBlock<IW5::RawFile>(4u);
-#endif
 
-            IW5::RawFile** inserted = nullptr;
-#ifndef ARCH_x86
             uintptr_t insertedLookup = 0;
-#endif
             if (pointerType == ZonePointerType::INSERT)
-#ifdef ARCH_x86
-                inserted = m_stream.InsertPointerNative<IW5::RawFile>();
-#else
                 insertedLookup = m_stream.InsertPointerAliasLookup();
-#endif
 
             LoadStructure(**asset);
             LoadBody(**asset);
             Link(asset);
 
-            if (inserted)
-                *inserted = *asset;
-#ifndef ARCH_x86
             if (pointerType == ZonePointerType::INSERT)
                 m_stream.SetInsertedPointerAliasLookup(insertedLookup, *asset);
-#endif
         }
         else
         {
-#ifdef ARCH_x86
-            *asset = m_stream.ConvertOffsetToAliasNative(*asset);
-#else
             *asset = m_stream.ConvertOffsetToAliasLookup(*asset);
-#endif
         }
     }
 

@@ -29,13 +29,9 @@ XAssetInfo<IW5::LocalizeEntry>* Loader_LocalizeEntry::Load(IW5::LocalizeEntry** 
 
 void Loader_LocalizeEntry::LoadStructure(IW5::LocalizeEntry& asset)
 {
-#ifdef ARCH_x86
-    m_stream.Load(&asset);
-#else
     const auto fill = m_stream.LoadWithFill(8u);
     fill.FillPtr(asset.value, 0u);
     fill.FillPtr(asset.name, 4u);
-#endif
     EndianSwapLocalizeEntry(asset);
     if (!asset.name)
         throw InvalidAssetLengthException(ASSET_TYPE_LOCALIZE_ENTRY, "name pointer", 0);
@@ -63,41 +59,22 @@ void Loader_LocalizeEntry::LoadPointer(IW5::LocalizeEntry** asset)
         const auto pointerType = GetZonePointerType(*asset);
         if (pointerType == ZonePointerType::FOLLOWING || pointerType == ZonePointerType::INSERT)
         {
-#ifdef ARCH_x86
-            *asset = m_stream.Alloc<IW5::LocalizeEntry>(4u);
-#else
             *asset = m_stream.AllocOutOfBlock<IW5::LocalizeEntry>(4u);
-#endif
 
-            IW5::LocalizeEntry** inserted = nullptr;
-#ifndef ARCH_x86
             uintptr_t insertedLookup = 0u;
-#endif
             if (pointerType == ZonePointerType::INSERT)
-#ifdef ARCH_x86
-                inserted = m_stream.InsertPointerNative<IW5::LocalizeEntry>();
-#else
                 insertedLookup = m_stream.InsertPointerAliasLookup();
-#endif
 
             LoadStructure(**asset);
             LoadBody(**asset);
             Link(asset);
 
-            if (inserted)
-                *inserted = *asset;
-#ifndef ARCH_x86
             if (pointerType == ZonePointerType::INSERT)
                 m_stream.SetInsertedPointerAliasLookup(insertedLookup, *asset);
-#endif
         }
         else
         {
-#ifdef ARCH_x86
-            *asset = m_stream.ConvertOffsetToAliasNative(*asset);
-#else
             *asset = m_stream.ConvertOffsetToAliasLookup(*asset);
-#endif
         }
     }
 

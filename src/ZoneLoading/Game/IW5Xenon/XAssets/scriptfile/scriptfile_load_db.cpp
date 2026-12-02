@@ -29,9 +29,6 @@ XAssetInfo<IW5::ScriptFile>* Loader_ScriptFile::Load(IW5::ScriptFile** asset)
 
 void Loader_ScriptFile::LoadStructure(IW5::ScriptFile& asset)
 {
-#ifdef ARCH_x86
-    m_stream.Load(&asset);
-#else
     const auto fill = m_stream.LoadWithFill(24u);
     fill.FillPtr(asset.name, 0u);
     fill.Fill(asset.compressedLen, 4u);
@@ -39,7 +36,6 @@ void Loader_ScriptFile::LoadStructure(IW5::ScriptFile& asset)
     fill.Fill(asset.bytecodeLen, 12u);
     fill.FillPtr(asset.buffer, 16u);
     fill.FillPtr(asset.bytecode, 20u);
-#endif
 
     EndianSwapScriptFile(asset);
 
@@ -86,41 +82,22 @@ void Loader_ScriptFile::LoadPointer(IW5::ScriptFile** asset)
         const auto pointerType = GetZonePointerType(*asset);
         if (pointerType == ZonePointerType::FOLLOWING || pointerType == ZonePointerType::INSERT)
         {
-#ifdef ARCH_x86
-            *asset = m_stream.Alloc<IW5::ScriptFile>(4u);
-#else
             *asset = m_stream.AllocOutOfBlock<IW5::ScriptFile>(4u);
-#endif
 
-            IW5::ScriptFile** inserted = nullptr;
-#ifndef ARCH_x86
             uintptr_t insertedLookup = 0;
-#endif
             if (pointerType == ZonePointerType::INSERT)
-#ifdef ARCH_x86
-                inserted = m_stream.InsertPointerNative<IW5::ScriptFile>();
-#else
                 insertedLookup = m_stream.InsertPointerAliasLookup();
-#endif
 
             LoadStructure(**asset);
             LoadBody(**asset);
             Link(asset);
 
-            if (inserted)
-                *inserted = *asset;
-#ifndef ARCH_x86
             if (pointerType == ZonePointerType::INSERT)
                 m_stream.SetInsertedPointerAliasLookup(insertedLookup, *asset);
-#endif
         }
         else
         {
-#ifdef ARCH_x86
-            *asset = m_stream.ConvertOffsetToAliasNative(*asset);
-#else
             *asset = m_stream.ConvertOffsetToAliasLookup(*asset);
-#endif
         }
     }
 
