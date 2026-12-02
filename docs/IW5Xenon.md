@@ -272,20 +272,26 @@ Encode new sounds with the Xbox 360 SDK's `xma2encode` in 2 KB blocks:
 xma2encode in.wav /TargetFile out.xma /Quality 60 /BlockSize 2
 ```
 
-With the default 64 KB blocks, frames run on from one 2 KB packet into the next; the console froze on a looped weapon
-sound encoded that way, while 2 KB blocks (each packet decodes on its own) play. Files written by the Unlinker carry
-the stock record (`iw5r` chunk) and are taken as they are; an encoder file (no record) is checked:
+With the default 64 KB blocks, a short sound is one block its data does not fill, a longer one several blocks, and the
+seek table names the end of each block; the console froze on a looped weapon sound encoded that way, while 2 KB blocks
+(each packet decodes on its own) play. Every stock loaded sound has another layout: one block that its data fills, in
+which frames run on from packet to packet, and a seek table that gives 1, the packet count and then the sample each
+packet starts at. Files written by the Unlinker carry the stock record (`iw5r` chunk) and are taken as they are. A file
+without the record (an encoder file, or a dump whose record chunk was left out) is checked, and only what no stock
+loaded sound has is refused:
 
 | Code | Check | |
 |---|---|---|
-| `[sound.blockSize]` | the format's bytes per block is not 2048 | error |
-| `[sound.packetChain]` | a packet after the first starts mid-frame | error |
+| `[sound.blockSize]` | the bytes per block is neither 2048 nor one block that the data fills (bytes per block the data rounded up to 2048, block count 1) | error |
+| `[sound.packetChain]` | a block after the first starts mid-frame (with 2 KB blocks: any packet after the first) | error |
 | `[sound.dataSize]` | the data is not whole 2048-byte packets, or does not fill the format's block count | error |
-| `[sound.seek]` | the seek table does not have one ascending entry per block ending at the samples encoded | error |
+| `[sound.seek]` | the seek table is neither the encoder's (2 KB blocks: one ascending entry per block, ending at the samples encoded) nor the stock one (one block: 1, the packet count, then one ascending entry per packet from 0) | error |
 | `[sound.streams]` | more than one stream or two channels (no stock loaded sound has this) | warning |
-| `[sound.sampleRate]` | outside 8000 to 48200 Hz (stock: 11025 to 48197) | warning |
-| `[sound.size]` | data above 512 KB (the largest stock loaded sound is 438 KB) | warning |
+| `[sound.sampleRate]` | outside the stock range, 7988 to 48617 Hz | warning |
+| `[sound.size]` | data above 1054 KB, the largest stock loaded sound | warning |
 | `[sound.loopPoints]` | the file has loop points; they are not used (looped sounds play from the first frame to the last) | warning |
+
+A file without the record and without data links as an empty record, as a few stock loaded sounds are.
 
 ## MapPackager
 

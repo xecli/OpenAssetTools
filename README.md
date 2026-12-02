@@ -95,8 +95,8 @@ The full table, with the notes for each asset type, is in
 
 ### Sounds
 
-Loaded sounds link from XMA2 files. Encoder files are checked, and encodings the console cannot play (anything but
-2 KB blocks) are refused with `[sound.*]` codes. [Sounds](docs/IW5Xenon.md#sounds)
+Loaded sounds link from XMA2 files. Files without the stock record are checked, and layouts no stock sound has
+(xma2encode blocks larger than 2 KB, the encoding the console froze on) are refused with `[sound.*]` codes. [Sounds](docs/IW5Xenon.md#sounds)
 
 ### Round-trip checks
 

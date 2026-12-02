@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cstdint>
 #include <string>
+#include <vector>
 
 using namespace IW5Xenon;
 
@@ -203,6 +204,67 @@ namespace
         return riff + body;
     }
 
+    // An XMA2 RIFF WAVE file without the record chunk: the given block layout over packets whose frames start right after
+    // the header in the first packet, the given seek table and, when chained, a frame running on from each packet into the
+    // next (every later packet's first frame starts 40 bits in).
+    std::string XmaFileWithoutRecord(const std::uint32_t bytesPerBlock,
+                                     const std::uint16_t blockCount,
+                                     const unsigned packets,
+                                     const std::vector<std::uint32_t>& seek,
+                                     const bool chained)
+    {
+        std::string format;
+        PutLe(format, 0x166u, 2u);
+        PutLe(format, 1u, 2u);     // channels
+        PutLe(format, 44100u, 4u); // sample rate
+        PutLe(format, 0u, 4u);
+        PutLe(format, 4u, 2u);
+        PutLe(format, 16u, 2u);
+        PutLe(format, 34u, 2u);
+        PutLe(format, 1u, 2u); // streams
+        PutLe(format, 4u, 4u);
+        PutLe(format, 44100u, 4u); // samples encoded
+        PutLe(format, bytesPerBlock, 4u);
+        PutLe(format, 0u, 4u);
+        PutLe(format, 44100u, 4u); // play length
+        format.resize(50u, '\0');
+        PutLe(format, blockCount, 2u);
+
+        std::string data(packets * 2048u, '\0');
+        const auto putBits = [&data](const unsigned at, const unsigned value, const unsigned count)
+        {
+            for (auto i = 0u; i < count; i++)
+            {
+                if ((value >> (count - 1u - i)) & 1u)
+                    data[(at + i) / 8u] = static_cast<char>(data[(at + i) / 8u] | (0x80u >> ((at + i) % 8u)));
+            }
+        };
+        if (packets)
+        {
+            putBits(32u, 100u, 15u);
+            putBits(132u, 200u, 15u);
+        }
+        for (auto packet = 1u; chained && packet < packets; packet++)
+            putBits(packet * 2048u * 8u + 6u, 40u, 15u);
+
+        std::string body = "WAVEfmt ";
+        PutLe(body, 52u, 4u);
+        body += format;
+        body += "seek";
+        PutLe(body, static_cast<std::uint32_t>(seek.size() * 4u), 4u);
+        for (const auto word : seek)
+        {
+            for (auto shift = 24; shift >= 0; shift -= 8)
+                body.push_back(static_cast<char>((word >> shift) & 0xFFu));
+        }
+        body += "data";
+        PutLe(body, static_cast<std::uint32_t>(data.size()), 4u);
+        body += data;
+        std::string riff = "RIFF";
+        PutLe(riff, static_cast<std::uint32_t>(body.size()), 4u);
+        return riff + body;
+    }
+
     // A WAVE file with a PCM format chunk; the game cannot play such a loaded sound, so the loader must refuse it.
     std::string PcmFile(const unsigned tag, const unsigned bits, const std::string& samples)
     {
@@ -305,8 +367,9 @@ TEST_CASE("LoaderLoadedSoundIW5Xenon: Does not look for a .wav file", "[iw5xenon
     CHECK(zone.m_pools.GetAsset(ASSET_TYPE_LOADED_SOUND, "test/loaded") == nullptr);
 }
 
-// 64 KB blocks froze the console on a looped weapon sound; frames running on from one 2 KB packet into the next are the
-// same encoding. Encoder files of either kind are refused; files with the record chunk (from the Unlinker) are not checked.
+// 64 KB blocks froze the console on a looped weapon sound: one block the data does not fill. 2 KB blocks whose frames run
+// on from one block into the next are no layout the game has either. Both are refused; files with the record chunk (from
+// the Unlinker) are not checked.
 TEST_CASE("LoaderLoadedSoundIW5Xenon: Refuses encoder files with blocks other than 2 KB or chained packets", "[iw5xenon][sound][loading]")
 {
     Zone blockZone("MockZone", 0, GameId::IW5XENON, GamePlatform::XBOX);
@@ -317,6 +380,59 @@ TEST_CASE("LoaderLoadedSoundIW5Xenon: Refuses encoder files with blocks other th
 
     Zone recordZone("MockZone", 0, GameId::IW5XENON, GamePlatform::XBOX);
     CHECK(LoadXma(recordZone, XmaFile(true, 4u, true, 65536u)));
+}
+
+// Every stock loaded sound is one block that its data fills, with frames running on from packet to packet and the stock
+// seek table (1, the packet count, then the sample each packet starts at). A dump without the record chunk keeps that.
+TEST_CASE("LoaderLoadedSoundIW5Xenon: Takes files without the record in the stock layout", "[iw5xenon][sound][loading]")
+{
+    Zone zone("MockZone", 0, GameId::IW5XENON, GamePlatform::XBOX);
+    const auto* sound = LoadXma(zone, XmaFileWithoutRecord(8192u, 1u, 4u, {1u, 4u, 0u, 512u, 1024u, 1536u}, true));
+    REQUIRE(sound);
+    CHECK(sound->payloadSize == 8192u);
+    REQUIRE(sound->wordCount98 == 6u);
+    CHECK(sound->words9C[1] == 4u);
+    CHECK(sound->opaque5C[0] == 4u);
+
+    Zone packetZone("MockZone", 0, GameId::IW5XENON, GamePlatform::XBOX);
+    CHECK(LoadXma(packetZone, XmaFileWithoutRecord(2048u, 1u, 1u, {1u, 1u, 0u}, false)));
+
+    Zone encoderZone("MockZone", 0, GameId::IW5XENON, GamePlatform::XBOX);
+    CHECK(LoadXma(encoderZone, XmaFileWithoutRecord(2048u, 4u, 4u, {11000u, 22000u, 33000u, 44100u}, false)));
+}
+
+TEST_CASE("LoaderLoadedSoundIW5Xenon: Refuses files without the record in a layout no stock loaded sound has", "[iw5xenon][sound][loading]")
+{
+    // A 64 KB block holding 8 KB of data, as xma2encode writes by default for a short sound.
+    Zone unfilledZone("MockZone", 0, GameId::IW5XENON, GamePlatform::XBOX);
+    CHECK_FALSE(LoadXma(unfilledZone, XmaFileWithoutRecord(65536u, 1u, 4u, {44100u}, true)));
+
+    // One block the data fills, but with the encoder's seek table.
+    Zone encoderSeekZone("MockZone", 0, GameId::IW5XENON, GamePlatform::XBOX);
+    CHECK_FALSE(LoadXma(encoderSeekZone, XmaFileWithoutRecord(8192u, 1u, 4u, {44100u}, true)));
+
+    // Two blocks larger than a packet.
+    Zone blocksZone("MockZone", 0, GameId::IW5XENON, GamePlatform::XBOX);
+    CHECK_FALSE(LoadXma(blocksZone, XmaFileWithoutRecord(8192u, 2u, 8u, {1u, 8u, 0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u}, false)));
+
+    // The stock seek table out of order.
+    Zone seekZone("MockZone", 0, GameId::IW5XENON, GamePlatform::XBOX);
+    CHECK_FALSE(LoadXma(seekZone, XmaFileWithoutRecord(8192u, 1u, 4u, {1u, 4u, 0u, 1024u, 512u, 1536u}, true)));
+
+    // The encoder's seek table out of order.
+    Zone encoderOrderZone("MockZone", 0, GameId::IW5XENON, GamePlatform::XBOX);
+    CHECK_FALSE(LoadXma(encoderOrderZone, XmaFileWithoutRecord(2048u, 2u, 2u, {44100u, 22000u}, false)));
+}
+
+TEST_CASE("LoaderLoadedSoundIW5Xenon: Keeps a file without the record and without data as an empty record", "[iw5xenon][sound][loading]")
+{
+    Zone zone("MockZone", 0, GameId::IW5XENON, GamePlatform::XBOX);
+    const auto* sound = LoadXma(zone, XmaFileWithoutRecord(0u, 0u, 0u, {}, false));
+    REQUIRE(sound);
+    CHECK(sound->payloadSize == 0u);
+    CHECK(sound->payload == nullptr);
+    CHECK(Be32(sound->opaque0C) == 0u);
+    CHECK(sound->opaque5C[0] == 0u);
 }
 
 TEST_CASE("LoaderLoadedSoundIW5Xenon: Fails on a record with data whose sample type is not XMA", "[iw5xenon][sound][loading]")

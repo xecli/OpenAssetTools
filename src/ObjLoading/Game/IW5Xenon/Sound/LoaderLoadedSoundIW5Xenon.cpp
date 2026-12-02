@@ -141,7 +141,10 @@ namespace
                     std::format("the game plays loaded sounds only as XMA (the format chunk has tag 0x{:04X}); give an XMA2 RIFF WAVE file", Le16(format)));
             if (!data)
                 return Fail(assetName, "the file has no data");
-            if (!record && !ValidateXma(assetName, format, seek, seekSize, data, dataSize))
+            // A file without the record and without data is an empty record, as a few stock loaded sounds are (no data, no
+            // packet, an all-zero format); any other file without the record is checked.
+            const auto empty = !record && !dataSize;
+            if (!record && !empty && !ValidateXma(assetName, format, seek, seekSize, data, dataSize))
                 return AssetCreationResult::Failure();
 
             auto* sound = m_memory.Alloc<LoadedSound>();
@@ -171,7 +174,7 @@ namespace
                     *sound->marker = record[LOADED_SOUND_PACKET_SIZE + LOADED_SOUND_FORMAT_SIZE + 1u];
                 }
             }
-            else if (!DeriveRecord(assetName, *sound, format))
+            else if (!empty && !DeriveRecord(assetName, *sound, format))
                 return AssetCreationResult::Failure();
 
             // The game creates the voice of a loaded sound as XMA whatever the record says, so a record with data in another
@@ -193,10 +196,19 @@ namespace
             return AssetCreationResult::Failure();
         }
 
-        // Checks an encoder file (one without the record chunk) against what the console is known to play. XMA2 format
-        // chunk (XMA2WAVEFORMATEX): channels +2, sample rate +4, streams +18, samples encoded +24, bytes per block +28,
-        // loop length +44, block count +50. Each 2048-byte packet starts with a 32-bit header whose bits 25..11 give
-        // where its first frame starts.
+        // Checks a file without the record chunk (an encoder file, or a dumped stock sound whose record was left out)
+        // against the layouts the console is known to play. XMA2 format chunk (XMA2WAVEFORMATEX): channels +2, sample
+        // rate +4, streams +18, samples encoded +24, bytes per block +28, loop length +44, block count +50. Each
+        // 2048-byte packet starts with a 32-bit header whose bits 25..11 give where its first frame starts.
+        //
+        // Two layouts are taken, and only what no stock loaded sound has is refused:
+        // - 2 KB blocks, as xma2encode writes with /BlockSize 2: every packet is a block of its own, so no packet starts
+        //   mid-frame, and the seek table has the encoder's one ascending entry per block, ending at the samples encoded.
+        // - the stock layout: one block that the data fills (bytes per block the data rounded up to a packet), in which
+        //   frames run on from packet to packet, and the stock seek table (1, the packet count, then the sample each
+        //   packet starts at, from 0). Every stock loaded sound has this layout.
+        // xma2encode's larger blocks (its default is 64 KB) give neither: a block the data does not fill or several
+        // blocks, and the encoder's seek table. The console froze on a looped weapon sound encoded like that.
         static bool ValidateXma(const std::string& assetName,
                                 const std::uint8_t* format,
                                 const std::uint8_t* seek,
@@ -211,6 +223,7 @@ namespace
             const auto bytesPerBlock = Le32(format + 28u);
             const auto loopLength = Le32(format + 44u);
             const auto blockCount = Le16(format + 50u);
+            const auto packets = (dataSize + XMA_PACKET_SIZE - 1u) / XMA_PACKET_SIZE;
             // Loaded sound names keep the source file's .wav; the encoder writes sound/<name without it>.xma.
             const auto base = assetName.ends_with(".wav") ? assetName.substr(0u, assetName.size() - 4u) : assetName;
             const auto fix = std::format("re-encode it: xma2encode {}.wav /TargetFile {}.xma /Quality 60 /BlockSize 2", base, base);
@@ -221,38 +234,59 @@ namespace
                 ok = false;
             };
 
-            // Packets of 2 KB that each decode alone play; 64 KB blocks, whose frames run on across packets, froze the
-            // console on a looped weapon sound.
-            if (bytesPerBlock != XMA_PACKET_SIZE)
-                error("blockSize", std::format("encoded with {} KB blocks; only 2 KB blocks are known to play (64 KB blocks froze the console on a looped sound); {}", bytesPerBlock / 1024u, fix));
+            const auto oneBlock = blockCount == 1u && packets && bytesPerBlock == packets * XMA_PACKET_SIZE;
+            if (bytesPerBlock != XMA_PACKET_SIZE && !oneBlock)
+                error("blockSize",
+                      std::format("{} block{} of {} bytes for {} bytes of data; blocks larger than 2 KB are taken only as one block the data fills, as in "
+                                  "stock sounds (64 KB blocks froze the console on a looped sound); {}",
+                                  blockCount,
+                                  blockCount == 1u ? "" : "s",
+                                  bytesPerBlock,
+                                  dataSize,
+                                  fix));
             if (!dataSize || dataSize % XMA_PACKET_SIZE)
                 error("dataSize", std::format("{} bytes of data, not a whole number of 2048-byte packets", dataSize));
             else if (bytesPerBlock && (static_cast<std::uint64_t>(blockCount) * bytesPerBlock < dataSize || static_cast<std::uint64_t>(blockCount - 1u) * bytesPerBlock >= dataSize))
                 error("dataSize", std::format("{} bytes of data do not fill the {} blocks of {} bytes the format names", dataSize, blockCount, bytesPerBlock));
-            else
+            else if (bytesPerBlock % XMA_PACKET_SIZE == 0u)
             {
-                for (std::size_t packet = XMA_PACKET_SIZE; packet + 4u <= dataSize; packet += XMA_PACKET_SIZE)
+                // Frames run on from packet to packet inside a block, never into the next block.
+                for (std::size_t packet = bytesPerBlock; packet + 4u <= dataSize; packet += bytesPerBlock)
                 {
                     if ((Be32(data + packet) >> 11u) & 0x7FFFu)
                     {
-                        error("packetChain", std::format("frames run on from one packet into the next (packet {}); {}", packet / XMA_PACKET_SIZE, fix));
+                        error("packetChain", std::format("frames run on from one block into the next (packet {}); {}", packet / XMA_PACKET_SIZE, fix));
                         break;
                     }
                 }
             }
 
-            // The encoder's seek table: the sample position at the end of each block, ascending, ending at the samples encoded.
             const auto entries = seekSize / 4u;
-            auto ascending = true;
-            for (auto i = 1u; i < entries; i++)
-                ascending = ascending && Be32(seek + i * 4u) > Be32(seek + (i - 1u) * 4u);
-            if (!seek || !entries || entries != blockCount || !ascending || Be32(seek + (entries - 1u) * 4u) != samplesEncoded)
+            const auto word = [seek](const std::size_t i)
+            {
+                return Be32(seek + i * 4u);
+            };
+            const auto ascendingFrom = [&](const std::size_t first)
+            {
+                for (auto i = first + 1u; i < entries; i++)
+                {
+                    if (word(i) <= word(i - 1u))
+                        return false;
+                }
+                return true;
+            };
+            const auto encoderSeek =
+                bytesPerBlock == XMA_PACKET_SIZE && seek && entries && entries == blockCount && ascendingFrom(0u) && word(entries - 1u) == samplesEncoded;
+            const auto stockSeek = oneBlock && seek && entries == packets + 2u && word(0u) == 1u && word(1u) == packets && word(2u) == 0u && ascendingFrom(2u);
+            if (!encoderSeek && !stockSeek)
                 error("seek",
-                      std::format("the seek table has {} entr{} for {} blocks{}; {}",
+                      std::format("the seek table has {} entr{} for {} block{} of {} packets; give one ascending entry per 2 KB block ending at the samples "
+                                  "encoded, or for one block the stock table (1, the packet count, then the sample each packet starts at, from 0); {}",
                                   entries,
                                   entries == 1u ? "y" : "ies",
                                   blockCount,
-                                  ascending ? "" : " and is not ascending",
+                                  blockCount == 1u ? "" : "s",
+                                  packets,
                                   fix));
 
             if (streams > 1u || channels > 2u)
@@ -260,10 +294,10 @@ namespace
                           assetName,
                           streams,
                           channels);
-            if (sampleRate < 8000u || sampleRate > 48200u)
-                con::warn(R"([sound.sampleRate] Loaded sound "{}": {} Hz is outside the stock range (11025 to 48197 Hz))", assetName, sampleRate);
-            if (dataSize > 512u * 1024u)
-                con::warn(R"([sound.size] Loaded sound "{}": {} KB, larger than any stock loaded sound (438 KB); long sounds are streamed in the stock game)",
+            if (sampleRate < 7988u || sampleRate > 48617u)
+                con::warn(R"([sound.sampleRate] Loaded sound "{}": {} Hz is outside the stock range (7988 to 48617 Hz))", assetName, sampleRate);
+            if (dataSize > 1054u * 1024u)
+                con::warn(R"([sound.size] Loaded sound "{}": {} KB, larger than any stock loaded sound (1054 KB); long sounds are streamed in the stock game)",
                           assetName,
                           dataSize / 1024u);
             if (loopLength)
