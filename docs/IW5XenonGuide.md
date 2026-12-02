@@ -208,4 +208,7 @@ The base model must be in the same zone. See [IW5Xenon.md](IW5Xenon.md#shared-su
 - The game's material pool holds 4704 materials. The largest stock maps use nearly all of it, so a map or mod that adds
   many materials can fail to load with the engine's error.
 - CodXe IW5 lists at most 16 custom maps.
+- Models built from glTF files carry no model collision: the `collLod` number is stored, but no collision surfaces
+  are written. Placed props need collision from elsewhere (for example a map's care package brush cloned onto an
+  invisible `script_model`, see the documentation site's props guide).
 - Only the TU24 build is supported. Fastfiles of other title updates, betas or other platforms are not.

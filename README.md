@@ -151,7 +151,8 @@ Clone with Git (the submodules are needed), then:
     v143 and a Windows 10/11 SDK) also work: run `generate.bat` once (it fetches premake and the submodules), then
     `build\premake5.exe vs2022` and, in a developer command prompt,
     `msbuild /m /p:Configuration=Release /p:Platform=x64 build`. The release zip is built this way (Release, x64;
-    upstream releases Win32, but the 32-bit build of this fork does not yet link map zones).
+    upstream releases Win32). A Win32 build also works, map zones included: it links the gate zones to the same bytes
+    as the x64 build.
   - ModMan: add `--modman` to the premake command and run `npm install` and `npm run build` (Node.js with npm 11.10
     or later) before building.
 - **Linux**: run `generate.sh`, then `./scripts/make-release.sh` (g++ 13 or later with multilib).

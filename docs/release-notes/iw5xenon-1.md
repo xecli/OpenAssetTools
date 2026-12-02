@@ -10,6 +10,16 @@ with upstream tags (this release: `xenon-v0.1.0-beta.1`, a pre-release). The rel
 - Every asset type the game loads from a fastfile can be loaded and linked; `Unlinker` dumps the types listed in
   [SupportedAssetTypes.md](../SupportedAssetTypes.md) and the loadable ones link back from their dumped files.
 - XMA2 sounds, fonts built from TrueType files (with options), images and `.menu` text.
+- Models built from glTF files: rigid models (weapons, props, multi-bone props with moving parts) and skinned models
+  (viewhands, player bodies), with surface info, bone bounds and `memUsage` written as the game expects; camo models
+  that share the surfaces of their base model (`surfacesFrom`).
+- Animations (`xanim`) from the IW5 PC compiled format or the dumped Xbox 360 file, with rotations packed for the
+  console.
+- Materials and technique sets built from files (technique sets from dumped shader binaries), effects (FX),
+  skybox cube maps and localized strings.
+- Checked on a console with CodXe IW5 (2026-11-28 to 2026-12-01): sounds, visions, localized strings, per-map and
+  loading-screen images, a skybox, a new material and a new technique set, effects, new weapons from another game,
+  viewhands, custom player models, map props and an animated prop. See the documentation site's Status page.
 - Map zones can be unlinked and linked again with the stock fastfile loaded.
 - Tools:
   - `Linker` and `Unlinker` support `IW5XENON`.
