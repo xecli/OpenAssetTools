@@ -149,6 +149,17 @@ Every stock fastfile is dumped, rebuilt and compared before a release. Details:
   adds many materials can fail to load. CodXe IW5 lists at most 16 custom maps.
 - `ui_map`, `aitype`, `mptype`, `character` and `xmodelalias` are never loaded by the game from a fastfile, so zones
   containing them are refused.
+- Models built from glTF files carry no model collision. Placed props need collision from elsewhere.
+- New weapons get no new HUD or kill feed icons and no new attachment tags yet.
+- Animations: only stock player animations replaced under their stock names are proven (idles). There is no public
+  converter from FBX or BVH.
+- **New sounds need the Xbox 360 SDK.** Audio must be XMA2, encoded with the SDK's `xma2encode` in 2 KB blocks. The
+  encoder is not included and is not a public download. Larger blocks froze the console, so the Linker refuses
+  them. Pointing an alias at another stock sound, or reusing a dumped `.xma`, is not supported yet.
+- Many asset types can be dumped and linked but have no console test yet (for example first-person animations,
+  weapon sounds, languages other than English). The [Status](https://xecli.github.io/OpenAssetTools/status/) page
+  lists what is proven and what is not.
+- `IW5XENON` is one game among the games OAT supports; the limits above are for it only.
 - `ModMan` (the upstream GUI) is in the release zip but is experimental upstream and was not tested further for `IW5XENON`.
 - The other games are as upstream; they were not tested further for this release.
 
