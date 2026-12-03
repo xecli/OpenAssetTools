@@ -5,9 +5,7 @@
   <a href="#requirements"><img src="https://img.shields.io/badge/platform-Xbox%20360%20%7C%20MW3%20TU24-107C10" alt="Platform: Xbox 360, MW3 TU24"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-blue" alt="Licence: GPL-3.0"></a>
   <a href="https://www.patreon.com/c/XeCLI"><img src="https://img.shields.io/badge/Patreon-Support-F96854?logo=patreon&logoColor=white" alt="Support on Patreon"></a>
-  <!-- DISCORD_INVITE: put the invite code in place of DISCORD_INVITE and move the next line out of this comment.
   <a href="https://discord.gg/DISCORD_INVITE"><img src="https://img.shields.io/badge/Discord-Join-5865F2?logo=discord&logoColor=white" alt="Discord"></a>
-  -->
 </p>
 
 # OpenAssetTools IW5 Xbox 360
@@ -22,6 +20,28 @@ of Call of Duty: Modern Warfare 3, title update 24** (game `IW5XENON`). It reads
 every asset type the game loads, dumps them to editable files, builds custom map packages and converts images to and
 from the console's texture format. It is for modders who make maps and mods for MW3 on the Xbox 360, played with
 [CodXe IW5](https://github.com/xecli/codxe). The other games OAT supports work as they do upstream.
+
+<table>
+  <tr>
+    <td align="center" width="33%"><a href="docs/images/link.png"><img src="docs/images/link.png" width="280" alt="Linker output: the Starter Pack's cx_examples zone built into mod.ff with 0 warnings and 0 errors"></a><br><sub>The Linker builds a <code>mod.ff</code></sub></td>
+    <td align="center" width="33%"><a href="docs/images/dump-tree.png"><img src="docs/images/dump-tree.png" width="280" alt="Unlinker output and the folder tree of the dump: localized strings, effect JSON, sound, alias CSV, vision file and zone file"></a><br><sub>The Unlinker dumps it to editable files</sub></td>
+    <td align="center" width="33%"><a href="docs/images/test-room-loading.jpg"><img src="docs/images/test-room-loading.jpg" width="280" alt="Loading screen of Test Room 2 on the console"></a><br><sub>Test Room 2 on the console, packaged with <code>MapPackager</code></sub></td>
+  </tr>
+</table>
+
+## Upstream OpenAssetTools and this fork
+
+| Upstream OpenAssetTools | This fork |
+|---|---|
+| Linker, Unlinker, ImageConverter and ModMan | The same tools, plus `MapPackager` and `XenonImageConverter` |
+| PC games: IW3, IW4, IW5, QOS, T4, T5, T6 | The same PC games, plus the Xbox 360 build of MW3 TU24 (`IW5Xenon`) |
+| Little-endian PC fastfiles | Big-endian, LZX-compressed Xbox 360 fastfiles, streamed images from `imagefile<n>.pak` |
+| PC image formats (IWI, DDS) | Tiled Xbox 360 textures, converted to and from DDS and PNG |
+| No custom map packages | CodXe IW5 usermaps packages: loading screen, preview zones, `map.arena`, modes |
+| Fonts generated from TrueType files | The same for `IW5Xenon`, with checks against the stock font each one replaces |
+| Documentation at [openassettools.dev](https://openassettools.dev) | Guides for each asset type at [xecli.github.io/OpenAssetTools](https://xecli.github.io/OpenAssetTools/) |
+
+Fixes in the shared code also apply to the PC games.
 
 ## Requirements
 
@@ -38,7 +58,7 @@ from the console's texture format. It is for modders who make maps and mods for 
 2. Extract it to any folder (not inside the game folder). The tools need no installation.
 3. Open a command prompt there and run a tool with `--help`, or drop map folders and images on `MapPackager.exe` and
    `XenonImageConverter.exe`.
-4. Start with [the IW5 Xbox 360 guide](docs/IW5XenonGuide.md).
+4. Start with the [documentation site](https://xecli.github.io/OpenAssetTools/).
 
 ```
 Unlinker --search-path "<game folder>" -o dump/mp_dome mp_dome.ff
@@ -100,16 +120,15 @@ Loaded sounds link from XMA2 files. Files without the stock record are checked, 
 
 ### Round-trip checks
 
-The hand-written zone load and write code is held to a corpus round trip (every stock zone unlinked, linked again and
-compared), byte-identical relinks between tool builds, a content gate on the rebuilt zones, and unit and system tests
-in the repository. [What protects it](docs/IW5XenonZoneCode.md#what-protects-it)
+Every stock fastfile is dumped, rebuilt and compared before a release. Details:
+[docs/IW5XenonZoneCode.md](docs/IW5XenonZoneCode.md#what-protects-it).
 
 ## Documentation
 
 | Document | Contents |
 |---|---|
 | [Documentation site](https://xecli.github.io/OpenAssetTools/) | The main documentation for the IW5 Xbox 360 support: guide, reference and asset types |
-| [docs/IW5XenonGuide.md](docs/IW5XenonGuide.md) | Start here: the tools, dumping, linking, images, custom maps, fonts, sounds, limits |
+| [docs/IW5XenonGuide.md](docs/IW5XenonGuide.md) | Offline copy of the guide, shorter than the site: the tools, dumping, linking, images, custom maps, fonts, sounds, limits |
 | [docs/IW5Xenon.md](docs/IW5Xenon.md) | Full reference: linking rules, materials and images, font fields and checks, sound checks, MapPackager |
 | [docs/SupportedAssetTypes.md](docs/SupportedAssetTypes.md#iw5-xenon-call-of-duty-modern-warfare-3-xbox-360) | Dump and load support for each asset type |
 | [docs/IW5XenonZoneCode.md](docs/IW5XenonZoneCode.md) | Why the zone code is hand-written, how it is checked, and the plan for generated code |
@@ -121,8 +140,8 @@ in the repository. [What protects it](docs/IW5XenonZoneCode.md#what-protects-it)
 
 - Only the TU24 build of MW3 for the Xbox 360 is supported; other title updates, betas and platforms are not.
 - Written fastfiles are unsigned; on the console, load them with CodXe IW5.
-- **Use offline only:** maps and mods built with it are for private matches, split screen and System Link, not for
-  Xbox Live.
+- **For Private Match, System Link and Split Screen.** Never public matches.
+  Read the [Xbox LIVE note](https://github.com/xecli/codxe#xbox-live) in the CodXe IW5 README before you sign in.
 - Shaders are used as dumped: technique sets can be rebuilt from their dumped files, but not compiled from HLSL.
 - Maps cannot yet be ported from the PC games or other platforms: there is no world asset converter yet. Stock map
   zones can be dumped, edited and linked again.
@@ -135,12 +154,17 @@ in the repository. [What protects it](docs/IW5XenonZoneCode.md#what-protects-it)
 
 More in [Limits](docs/IW5XenonGuide.md#limits).
 
-## Reporting problems
+## Get help
 
-Open an issue on [xecli/OpenAssetTools](https://github.com/xecli/OpenAssetTools/issues) (not upstream) for anything
-about `IW5XENON`. Run the Linker or Unlinker again with `--log-file <file>` (and `-v` for detailed messages) and
-attach that file; it starts with the tool version and the arguments. Name the release (`xenon-v0.1.0-beta.1`) and the
-fastfile or zone you used.
+- **Discord:** ask in `#help` on the XeCLI Discord: https://discord.gg/DISCORD_INVITE
+- **GitHub Issues:** report a bug on [xecli/OpenAssetTools](https://github.com/xecli/OpenAssetTools/issues), not upstream, for anything about `IW5XENON`.
+- **Docs:** the [Get help](https://xecli.github.io/OpenAssetTools/guide/get-help/) page says what to check first.
+
+Attach to a report:
+
+1. the release, `xenon-v0.1.0-beta.1`, and the fastfile or zone you used;
+2. the tool output: run the Linker or Unlinker again with `--log-file <file>` (and `-v` for detailed messages). The file starts with the tool version and the arguments;
+3. for a problem on the console: `codxe.log` from `_codxe\games\iw5\`, `codxe.prev.log` after a crash or freeze, your `codxe.json` and the CodXe IW5 build string from the first line of `codxe.log`.
 
 ## Building from source
 
@@ -160,9 +184,21 @@ Clone with Git (the submodules are needed), then:
 The binaries are written to `build/bin/`. The full instructions are in
 [README.upstream.md](README.upstream.md#building-oat).
 
+## MW3 Xbox 360 projects
+
+| Project | What it is |
+|---|---|
+| [CodXe IW5](https://github.com/xecli/codxe) | The plugin that loads custom maps and mods in MW3 multiplayer on the Xbox 360 |
+| [OpenAssetTools IW5 Xbox 360](https://github.com/xecli/OpenAssetTools) | Tools that dump and build MW3 Xbox 360 fastfiles for mods and maps |
+| [Starter Pack](https://github.com/xecli/codxe/releases) | Menu theme, fonts, Global Thermonuclear War, two test rooms and two example mods with source; a zip on the CodXe IW5 release |
+| [Bot Warfare 2.4.1-XenonSE](https://github.com/xecli/iw5-bot-warfare-xenon) | Bots with a host menu made for a TV and a controller |
+| [IW5 Xbox Script Collection](https://github.com/xecli/IW5-Xbox-Script-Collection) | 34 Plutonium IW5 scripts by Resxt, ported to the Xbox 360 |
+
+Modding guide for all of them: [xecli.github.io/OpenAssetTools](https://xecli.github.io/OpenAssetTools/).
+
 ## Support
 
-The IW5 Xbox 360 support is free. If you would like to support its further development and testing on real consoles, you can do so on [Patreon](https://www.patreon.com/c/XeCLI). Bug reports help too: see [Reporting problems](#reporting-problems).
+If you'd like to support development, you can do so on Patreon: https://www.patreon.com/c/XeCLI.
 
 ## Credits and upstream
 
