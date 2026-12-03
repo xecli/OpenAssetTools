@@ -10,13 +10,13 @@
 
 # OpenAssetTools IW5 Xbox 360
 
-**Release: OpenAssetTools IW5 Xbox xenon-v0.1.0-beta.1** (pre-release, tag `xenon-v0.1.0-beta.1`)
+**Release: OpenAssetTools IW5 Xbox 360 xenon-v0.1.0-beta.1** (pre-release, tag `xenon-v0.1.0-beta.1`)
 
 **Documentation: [xecli.github.io/OpenAssetTools](https://xecli.github.io/OpenAssetTools/)**, the guide and full
 reference for the IW5 Xbox 360 support.
 
 This fork of [OpenAssetTools](https://github.com/Laupetin/OpenAssetTools) (OAT) adds support for the **Xbox 360 build
-of Call of Duty: Modern Warfare 3, title update 24** (game `IW5XENON`). It reads and writes MW3 Xbox 360 fastfiles for
+of Call of Duty: Modern Warfare 3, title update 24** (game `IW5Xenon`). It reads and writes MW3 Xbox 360 fastfiles for
 every asset type the game loads, dumps them to editable files, builds custom map packages and converts images to and
 from the console's texture format. It is for modders who make maps and mods for MW3 on the Xbox 360, played with
 [CodXe IW5](https://github.com/xecli/codxe). The other games OAT supports work as they do upstream.
@@ -49,7 +49,7 @@ Fixes in the shared code also apply to the PC games.
 |---|---|
 | Computer | 64-bit Windows 10 or 11 with the Microsoft Visual C++ 2015-2022 Redistributable (x64) for the release binaries; Linux when built from source |
 | Game files | Your own copy of Modern Warfare 3 for the Xbox 360 with **title update 24**. OAT ships no game content |
-| To play the results | [CodXe IW5](https://github.com/xecli/codxe) on an Xbox 360 that runs unsigned code (RGH, JTAG or a development kit), or in Xenia Canary. Written fastfiles are unsigned, and CodXe IW5 loads them |
+| To play the results | [CodXe IW5](https://github.com/xecli/codxe) on an Xbox 360 that runs unsigned code (RGH, JTAG or a development kit), or in Xenia Canary (Xenia Canary was not tested for this release). Written fastfiles are unsigned, and CodXe IW5 loads them |
 | For new sounds | The Xbox 360 SDK's `xma2encode` ([Sounds](docs/IW5XenonGuide.md#sounds)) |
 
 ## Download and install
@@ -58,7 +58,7 @@ Fixes in the shared code also apply to the PC games.
 2. Extract it to any folder (not inside the game folder). The tools need no installation.
 3. Open a command prompt there and run a tool with `--help`, or drop map folders and images on `MapPackager.exe` and
    `XenonImageConverter.exe`.
-4. Start with the [documentation site](https://xecli.github.io/OpenAssetTools/).
+4. Make [your first mod](https://xecli.github.io/OpenAssetTools/guide/first-mod/) (about 15 minutes), then read the [documentation site](https://xecli.github.io/OpenAssetTools/).
 
 ```
 Unlinker --search-path "<game folder>" -o dump/mp_dome mp_dome.ff
@@ -116,7 +116,7 @@ The full table, with the notes for each asset type, is in
 ### Sounds
 
 Loaded sounds link from XMA2 files. Files without the stock record are checked, and layouts no stock sound has
-(xma2encode blocks larger than 2 KB, the encoding the console froze on) are refused with `[sound.*]` codes. [Sounds](docs/IW5Xenon.md#sounds)
+(xma2encode blocks larger than 2 KB, which can freeze the console) are refused with `[sound.*]` codes. [Sounds](docs/IW5Xenon.md#sounds)
 
 ### Round-trip checks
 
@@ -141,26 +141,26 @@ Every stock fastfile is dumped, rebuilt and compared before a release. Details:
 - Only the TU24 build of MW3 for the Xbox 360 is supported; other title updates, betas and platforms are not.
 - Written fastfiles are unsigned; on the console, load them with CodXe IW5.
 - **For Private Match, System Link and Split Screen.** Never public matches.
-  Read the [Xbox LIVE note](https://github.com/xecli/codxe#xbox-live) in the CodXe IW5 README before you sign in.
+  Read the [Xbox Live note](https://github.com/xecli/codxe#xbox-live) in the CodXe IW5 README before you sign in.
 - Shaders are used as dumped: technique sets can be rebuilt from their dumped files, but not compiled from HLSL.
 - Maps cannot yet be ported from the PC games or other platforms: there is no world asset converter yet. Stock map
   zones can be dumped, edited and linked again.
 - The game's material pool holds 4704 materials and the largest stock maps use nearly all of it, so a map or mod that
   adds many materials can fail to load. CodXe IW5 lists at most 16 custom maps.
-- `ui_map`, `aitype`, `mptype`, `character` and `xmodelalias` are never loaded by the game from a fastfile, so zones
+- `uimap`, `aitype`, `mptype`, `character` and `xmodelalias` are never loaded by the game from a fastfile, so zones
   containing them are refused.
 - Models built from glTF files carry no model collision. Placed props need collision from elsewhere.
 - New weapons get no new HUD or kill feed icons and no new attachment tags yet.
 - Animations: only stock player animations replaced under their stock names are proven (idles). There is no public
   converter from FBX or BVH.
 - **New sounds need the Xbox 360 SDK.** Audio must be XMA2, encoded with the SDK's `xma2encode` in 2 KB blocks. The
-  encoder is not included and is not a public download. Larger blocks froze the console, so the Linker refuses
+  encoder is not included and is not a public download. Larger blocks can freeze the console, so the Linker refuses
   them. Pointing an alias at another stock sound, or reusing a dumped `.xma`, is not supported yet.
 - Many asset types can be dumped and linked but have no console test yet (for example first-person animations,
   weapon sounds, languages other than English). The [Status](https://xecli.github.io/OpenAssetTools/status/) page
   lists what is proven and what is not.
-- `IW5XENON` is one game among the games OAT supports; the limits above are for it only.
-- `ModMan` (the upstream GUI) is in the release zip but is experimental upstream and was not tested further for `IW5XENON`.
+- `IW5Xenon` is one game among the games OAT supports; the limits above are for it only.
+- `ModMan` (the upstream GUI) is in the release zip but is experimental upstream and was not tested further for `IW5Xenon`.
 - The other games are as upstream; they were not tested further for this release.
 
 More in [Limits](docs/IW5XenonGuide.md#limits).
@@ -168,7 +168,7 @@ More in [Limits](docs/IW5XenonGuide.md#limits).
 ## Get help
 
 - **Discord:** ask in `#help` on the XeCLI Discord: https://discord.gg/DISCORD_INVITE
-- **GitHub Issues:** report a bug on [xecli/OpenAssetTools](https://github.com/xecli/OpenAssetTools/issues), not upstream, for anything about `IW5XENON`.
+- **GitHub Issues:** report a bug on [xecli/OpenAssetTools](https://github.com/xecli/OpenAssetTools/issues), not upstream, for anything about `IW5Xenon`.
 - **Docs:** the [Get help](https://xecli.github.io/OpenAssetTools/guide/get-help/) page says what to check first.
 
 Attach to a report:
@@ -186,8 +186,7 @@ Clone with Git (the submodules are needed), then:
     v143 and a Windows 10/11 SDK) also work: run `generate.bat` once (it fetches premake and the submodules), then
     `build\premake5.exe vs2022` and, in a developer command prompt,
     `msbuild /m /p:Configuration=Release /p:Platform=x64 build`. The release zip is built this way (Release, x64;
-    upstream releases Win32). A Win32 build also works, map zones included: it links the gate zones to the same bytes
-    as the x64 build.
+    upstream releases Win32). A Win32 build also works, map zones included: it writes the same bytes as the x64 build.
   - ModMan: add `--modman` to the premake command and run `npm install` and `npm run build` (Node.js with npm 11.10
     or later) before building.
 - **Linux**: run `generate.sh`, then `./scripts/make-release.sh` (g++ 13 or later with multilib).
@@ -215,7 +214,7 @@ If you'd like to support development, you can do so on Patreon: https://www.patr
 
 This repository is a fork of [Laupetin/OpenAssetTools](https://github.com/Laupetin/OpenAssetTools), based on upstream
 after v0.34.1. Upstream provides the tool suite itself (Linker, Unlinker, ImageConverter, ModMan), the asset formats
-and support for the PC games; this fork adds the `IW5XENON` game, `MapPackager`, `XenonImageConverter` and fixes in the
+and support for the PC games; this fork adds the `IW5Xenon` game, `MapPackager`, `XenonImageConverter` and fixes in the
 shared code that also apply to the PC games. Upstream's README is kept as [README.upstream.md](README.upstream.md).
 
 - OpenAssetTools by [Laupetin](https://github.com/Laupetin) and the OpenAssetTools contributors.

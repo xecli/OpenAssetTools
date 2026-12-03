@@ -3,7 +3,7 @@
 > The main documentation for the IW5 Xbox 360 support is the
 > [documentation site](https://xecli.github.io/OpenAssetTools/). This file stays in the repository for reference.
 
-The Xbox 360 build (TU24) is registered as its own game (`IW5XENON`) because its asset type table and structure
+The Xbox 360 build (TU24) is registered as its own game (`IW5Xenon`) because its asset type table and structure
 layouts differ from the PC build. Its fastfiles are big-endian and compressed with XMemCompress (LZX).
 
 Every asset type the game loads from a fastfile can be read from fastfiles and written into new ones, so a zone can be
@@ -14,7 +14,7 @@ takes precedence over the asset of the same name in a loaded fastfile, so an edi
 the loaded fastfile provides everything there is no file for. Assets of several loaded fastfiles can be combined: the
 script strings an asset taken from a loaded fastfile uses (bone and notetrack names, path node and weapon tags) are
 written by value into the new zone's table, which holds only the script strings of the zone's own assets.
-Written fastfiles are unsigned. The game never loads `ui_map`, `aitype`, `mptype`, `character` or `xmodelalias` from a
+Written fastfiles are unsigned. The game never loads `uimap`, `aitype`, `mptype`, `character` or `xmodelalias` from a
 fastfile, so zones containing them are rejected.
 
 The zone load and write code of this game is written by hand, not generated; see [IW5XenonZoneCode.md](IW5XenonZoneCode.md).
