@@ -319,7 +319,13 @@ TEST_CASE("LoaderLoadedSoundIW5Xenon: Derives the record from the XMA2 file with
     REQUIRE(sound);
     CHECK(Be32(sound->opaque0C) == 0xFFFFFFFFu);
     CHECK(Be32(sound->opaque0C + 4u) == 32u);
-    CHECK(Be32(sound->opaque0C + 8u) == 132u); // the start of the last frame
+    CHECK(Be32(sound->opaque0C + 8u) == 132u); // the play length runs past the last frame: all of it plays
+    CHECK(sound->opaque0C[12] == 3u);
+    CHECK(sound->opaque0C[13] == 3u);
+    REQUIRE(sound->wordCount98 == 3u); // the stock seek table: 1, the packet count, 0
+    CHECK(sound->words9C[0] == 1u);
+    CHECK(sound->words9C[1] == 1u);
+    CHECK(sound->words9C[2] == 0u);
     CHECK(sound->opaque5C[0] == 4u);
     CHECK(sound->opaque5C[4] == 1u);
     CHECK(Be32(sound->opaque5C + 8u) == 44100u);
@@ -398,7 +404,40 @@ TEST_CASE("LoaderLoadedSoundIW5Xenon: Takes files without the record in the stoc
     CHECK(LoadXma(packetZone, XmaFileWithoutRecord(2048u, 1u, 1u, {1u, 1u, 0u}, false)));
 
     Zone encoderZone("MockZone", 0, GameId::IW5XENON, GamePlatform::XBOX);
-    CHECK(LoadXma(encoderZone, XmaFileWithoutRecord(2048u, 4u, 4u, {11000u, 22000u, 33000u, 44100u}, false)));
+    const auto* encoder = LoadXma(encoderZone, XmaFileWithoutRecord(2048u, 4u, 4u, {11000u, 22000u, 33000u, 44100u}, false));
+    REQUIRE(encoder);
+    // The encoder's table (the samples at the end of each block) is rewritten to the stock one the game seeks with.
+    REQUIRE(encoder->wordCount98 == 6u);
+    CHECK(encoder->words9C[0] == 1u);
+    CHECK(encoder->words9C[1] == 4u);
+    CHECK(encoder->words9C[2] == 0u);
+    CHECK(encoder->words9C[3] == 11000u);
+    CHECK(encoder->words9C[4] == 22000u);
+    CHECK(encoder->words9C[5] == 33000u);
+}
+
+// Stock loop regions end at the subframe holding the last source sample plus the decoder's 384 samples (512 per frame).
+TEST_CASE("LoaderLoadedSoundIW5Xenon: Ends the derived loop region where the play length ends", "[iw5xenon][sound][loading]")
+{
+    const auto withPlayLength = [](const std::uint32_t samples)
+    {
+        auto file = XmaFile(false);
+        for (auto i = 0u; i < 4u; i++)
+            file[56u + i] = static_cast<char>((samples >> (8u * i)) & 0xFFu);
+        return file;
+    };
+
+    Zone secondZone("MockZone", 0, GameId::IW5XENON, GamePlatform::XBOX);
+    const auto* second = LoadXma(secondZone, withPlayLength(300u)); // sample 683 of the output: frame 1, subframe 1
+    REQUIRE(second);
+    CHECK(Be32(second->opaque0C + 8u) == 132u);
+    CHECK(second->opaque0C[12] == 1u);
+
+    Zone firstZone("MockZone", 0, GameId::IW5XENON, GamePlatform::XBOX);
+    const auto* first = LoadXma(firstZone, withPlayLength(10u)); // sample 393: frame 0, subframe 3
+    REQUIRE(first);
+    CHECK(Be32(first->opaque0C + 8u) == 32u);
+    CHECK(first->opaque0C[12] == 3u);
 }
 
 TEST_CASE("LoaderLoadedSoundIW5Xenon: Refuses files without the record in a layout no stock loaded sound has", "[iw5xenon][sound][loading]")

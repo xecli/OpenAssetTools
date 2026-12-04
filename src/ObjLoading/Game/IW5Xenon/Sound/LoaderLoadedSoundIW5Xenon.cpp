@@ -8,6 +8,7 @@
 #include <iterator>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using namespace IW5Xenon;
@@ -43,16 +44,17 @@ namespace
         out[3] = static_cast<std::uint8_t>(value);
     }
 
-    // The bit of the XMA data (packet headers included) where its last frame starts: each 2048-byte packet starts with
-    // a 32-bit header giving where its first frame starts, each frame with its 15-bit length in bits; a length too short
-    // for a frame (0) or 0x7FFF ends the stream.
-    std::uint32_t XmaLastFrameBit(const std::uint8_t* data, const std::size_t size)
+    // The bits of the XMA data (packet headers included) where its frames start, in stream order: each 2048-byte packet
+    // starts with a 32-bit header giving where its first frame starts, each frame with its 15-bit length in bits; a
+    // length too short for a frame (0) or 0x7FFF ends the frames of a packet.
+    std::vector<std::uint32_t> XmaFrameBits(const std::uint8_t* data, const std::size_t size)
     {
+        std::vector<std::uint32_t> frames;
         const auto packetBits = static_cast<std::uint64_t>(XMA_PACKET_SIZE) * 8u;
         const auto frameBits = packetBits - XMA_PACKET_HEADER_BITS;
         const auto packets = size / XMA_PACKET_SIZE;
         if (!packets)
-            return XMA_PACKET_HEADER_BITS;
+            return frames;
 
         // Positions count the bits of frames only; the absolute bit adds the headers of the packets up to it.
         const auto absolute = [packetBits, frameBits](const std::uint64_t position)
@@ -70,17 +72,45 @@ namespace
             return value;
         };
 
-        std::uint64_t position = (Be32(data) >> 11u) & 0x7FFFu;
-        auto last = position;
-        while (position + XMA_FRAME_LENGTH_BITS <= packets * frameBits)
+        // Each packet header gives where the first frame that starts in it begins (bits 25..11; 0x7FFF: none). The walk
+        // restarts there in every packet, so it covers both layouts: stock sounds, whose frames run on from packet to
+        // packet, and xma2encode's 2 KB blocks, where every packet ends with padding. Walking on from the first packet
+        // alone stopped at that padding, so a looped 2 KB-block sound replayed its first packet (~0.2 s; run 63 R05).
+        for (std::size_t p = 0u; p < packets; p++)
         {
-            const auto length = frameLength(position);
-            if (length == XMA_FRAME_END || length < XMA_FRAME_LENGTH_BITS || position + length > packets * frameBits)
-                break;
-            last = position;
-            position += length;
+            const auto offset = (Be32(data + p * XMA_PACKET_SIZE) >> 11u) & 0x7FFFu;
+            if (offset >= frameBits)
+                continue;
+            const auto end = (p + 1u) * frameBits;
+            auto position = p * frameBits + offset;
+            while (position < end && position + XMA_FRAME_LENGTH_BITS <= packets * frameBits)
+            {
+                const auto length = frameLength(position);
+                if (length == XMA_FRAME_END || length < XMA_FRAME_LENGTH_BITS || position + length > packets * frameBits)
+                    break;
+                frames.push_back(static_cast<std::uint32_t>(absolute(position)));
+                position += length;
+            }
         }
-        return static_cast<std::uint32_t>(absolute(last));
+        return frames;
+    }
+
+    // The packet's loop end (the frame where the loop region ends) and loop subframe end (the subframes of that frame
+    // played, less one) for a sound of playLength samples. Every frame decodes to 512 samples (4 subframes of 128), and the
+    // decoder's output runs 384 samples (3 subframes, the stock loop subframe skip) behind the source. Stock records end
+    // their loop region so: at the subframe holding source sample playLength - 1 plus 384 (1165 of the 1375 common_mp
+    // loaded sounds exactly, the rest one subframe off, by their length in ms). Without a length, or past the last frame,
+    // the region ends with all of the last frame.
+    std::pair<std::uint32_t, std::uint8_t> XmaLoopEnd(const std::uint8_t* data, const std::size_t size, const std::uint32_t playLength)
+    {
+        const auto frames = XmaFrameBits(data, size);
+        if (frames.empty())
+            return {XMA_PACKET_HEADER_BITS, 3u};
+        const auto last = static_cast<std::uint64_t>(playLength) + 384u - 1u;
+        const auto frame = last / 512u;
+        if (!playLength || frame >= frames.size())
+            return {frames.back(), 3u};
+        return {frames[frame], static_cast<std::uint8_t>(last % 512u / 128u)};
     }
 
     class LoaderLoadedSound final : public AssetCreator<AssetLoadedSound>
@@ -157,7 +187,22 @@ namespace
                 std::memcpy(sound->payload, data, dataSize);
             }
             sound->wordCount98 = static_cast<std::uint32_t>(seekSize / 4u);
-            if (sound->wordCount98)
+            if (!record && !empty && Le32(format + 28u) == XMA_PACKET_SIZE)
+            {
+                // The game seeks (a sound started at an offset: sub_823542C8 -> sub_82500E70) with the stock table: it reads
+                // the packet count at word 1 and the sample each packet starts at from word 2. xma2encode's 2 KB-block table
+                // holds the samples decoded at the end of each block (= the start of the next packet), with no count, so it
+                // is rewritten to the stock form: 1, the packet count, 0, then the encoder's words but the last.
+                const auto packets = static_cast<std::uint32_t>(dataSize / XMA_PACKET_SIZE);
+                sound->wordCount98 = packets + 2u;
+                sound->words9C = m_memory.Alloc<std::uint32_t>(sound->wordCount98);
+                sound->words9C[0] = 1u;
+                sound->words9C[1] = packets;
+                sound->words9C[2] = 0u;
+                for (auto p = 1u; p < packets; p++)
+                    sound->words9C[2u + p] = Be32(seek + (p - 1u) * 4u);
+            }
+            else if (sound->wordCount98)
             {
                 sound->words9C = m_memory.Alloc<std::uint32_t>(sound->wordCount98);
                 for (auto i = 0u; i < sound->wordCount98; i++)
@@ -305,10 +350,11 @@ namespace
             return ok;
         }
 
-        // Without the record chunk the packet's loop region runs from the first frame to the start of the last one, all
-        // of whose subframes play, and the source format follows the XMA2 format: the streams carry two channels each,
-        // the last one the rest, and the length is the play length. Stock records are not all derived like this (their
-        // loop region ends at the encoder's last frame and subframe), so dumps keep the record chunk.
+        // Without the record chunk the packet's loop region runs from the first frame to the subframe where the play length
+        // ends (XmaLoopEnd, the stock rule), and the source format follows the XMA2 format: the streams carry two channels
+        // each, the last one the rest, and the length is the play length. The game uses the loop region only for aliases
+        // with the looping flag (sub_823542C8 clears it for the others). Stock lengths in ms do not always give their loop
+        // end to the subframe, so dumps keep the record chunk.
         static bool DeriveRecord(const std::string& assetName, LoadedSound& sound, const std::uint8_t* format)
         {
             const auto channels = Le16(format + 2u);
@@ -324,8 +370,9 @@ namespace
             auto* packet = sound.opaque0C;
             PutBe32(packet, 0xFFFFFFFFu);
             PutBe32(packet + 4u, XMA_PACKET_HEADER_BITS);
-            PutBe32(packet + 8u, sound.payload ? XmaLastFrameBit(sound.payload, sound.payloadSize) : 0u);
-            packet[12] = 3u;
+            const auto [loopEnd, subframeEnd] = XmaLoopEnd(sound.payload, sound.payloadSize, playLength);
+            PutBe32(packet + 8u, sound.payload ? loopEnd : 0u);
+            packet[12] = sound.payload ? subframeEnd : 3u;
             packet[13] = 3u;
 
             auto* source = sound.opaque5C;
