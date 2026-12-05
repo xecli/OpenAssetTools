@@ -49,7 +49,7 @@ body:
       label: Validations
       description: Before submitting the issue, please make sure you do the following
       options:
-        - label: Read the [Contributing Guidelines](https://github.com/xecli/OpenAssetTools/blob/main/CONTRIBUTING.md).
+        - label: Read the [Contributing Guidelines](https://github.com/xecli/OpenAssetTools/blob/iw5-xenon/CONTRIBUTING.md).
           required: true
         - label: Check that there isn't [already an issue](https://github.com/xecli/OpenAssetTools/issues) that reports the same bug to avoid creating a duplicate.
           required: true

@@ -7,6 +7,7 @@
 #include "Game/IW5Xenon/IW5Xenon.h"
 #include "Game/IW5Xenon/LoadContextIW5Xenon.h"
 #include "Game/IW5Xenon/ZoneConstantsIW5Xenon.h"
+#include "Loading/Exception/UnexpectedEndOfFileException.h"
 #include "Loading/Processor/ProcessorAuthedBlocks.h"
 #include "Loading/Processor/ProcessorCaptureData.h"
 #include "Loading/Processor/ProcessorLzx.h"
@@ -46,7 +47,7 @@ namespace
         {
             std::uint64_t time = 0u;
             if (stream.Load(&time, sizeof(time)) != sizeof(time))
-                throw std::runtime_error("Fastfile header ends before its build time");
+                throw UnexpectedEndOfFileException(); // caught by ZoneLoader::LoadZone like every other step
             m_zone->m_build_time = endianness::FromBigEndian(time);
         }
 

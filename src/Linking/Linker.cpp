@@ -348,7 +348,15 @@ namespace
             const auto zone = CreateZoneForDefinition(paths, outDir, cacheDir, targetName, zoneDefinition);
             auto result = zone != nullptr;
             if (zone)
+            {
                 result = WriteZoneToFile(outputPath, *zone);
+                if (!result)
+                {
+                    // A half-written fastfile must not be left where it could be copied to a console.
+                    std::error_code ec;
+                    fs::remove(outDir / std::format("{}.ff", zone->m_name), ec);
+                }
+            }
 
             return result;
         }
@@ -372,11 +380,16 @@ namespace
                 if (!zoneDefinition)
                     return false;
 
-                PathGameContext gameContext(paths, projectName, zoneDefinition->m_game);
-
                 // A definition without assets gives an empty fastfile, as games ship them (patch zones without changes),
                 // unless it only names other targets to build.
                 const auto onlyNamesTargets = zoneDefinition->m_assets.empty() && !zoneDefinition->m_targets_to_build.empty();
+                if (!onlyNamesTargets && zoneDefinition->m_game == GameId::COUNT)
+                {
+                    con::error("Zone definition \"{}\" names no game: add a line such as \">game,IW5Xenon\" at its top", currentTarget);
+                    return false;
+                }
+
+                PathGameContext gameContext(paths, projectName, zoneDefinition->m_game);
                 if (!onlyNamesTargets && !BuildFastFile(paths, projectName, currentTarget, *zoneDefinition))
                     return false;
 

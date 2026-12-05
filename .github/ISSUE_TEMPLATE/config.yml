@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Questions and help
-    url: https://github.com/xecli/OpenAssetTools#support
-    about: For questions about the IW5 Xbox 360 support, see the Support section of the README. Generic OpenAssetTools questions belong upstream (github.com/Laupetin/OpenAssetTools).
+    url: https://github.com/xecli/OpenAssetTools#get-help
+    about: For questions about the IW5 Xbox 360 support, see the Get help section of the README. Generic OpenAssetTools questions belong upstream (github.com/Laupetin/OpenAssetTools).

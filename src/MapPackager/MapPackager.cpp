@@ -138,7 +138,10 @@ namespace
         if (const auto named = folder / (folder.filename().string() + ".ff"); fs::is_regular_file(named))
             return named;
         std::vector<fs::path> candidates;
-        for (const auto& entry : fs::directory_iterator(folder))
+        std::error_code ec;
+        if (!fs::is_directory(folder, ec))
+            return std::nullopt; // a missing folder is reported like a folder without a map zone
+        for (const auto& entry : fs::directory_iterator(folder, ec))
         {
             const auto stem = entry.path().stem().string();
             if (entry.is_regular_file() && entry.path().extension() == ".ff" && !stem.ends_with("_load") && !stem.ends_with("_preview"))
