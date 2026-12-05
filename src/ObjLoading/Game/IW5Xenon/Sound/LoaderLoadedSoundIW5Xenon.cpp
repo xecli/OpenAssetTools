@@ -75,7 +75,7 @@ namespace
         // Each packet header gives where the first frame that starts in it begins (bits 25..11; 0x7FFF: none). The walk
         // restarts there in every packet, so it covers both layouts: stock sounds, whose frames run on from packet to
         // packet, and xma2encode's 2 KB blocks, where every packet ends with padding. Walking on from the first packet
-        // alone stopped at that padding, so a looped 2 KB-block sound replayed its first packet (~0.2 s; run 63 R05).
+        // alone stopped at that padding, so a looped 2 KB-block sound replayed its first packet (~0.2 s; seen on a console on 2026-12-04).
         for (std::size_t p = 0u; p < packets; p++)
         {
             const auto offset = (Be32(data + p * XMA_PACKET_SIZE) >> 11u) & 0x7FFFu;
