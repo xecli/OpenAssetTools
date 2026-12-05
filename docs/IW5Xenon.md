@@ -149,7 +149,8 @@ base model's. (A copy of the base model's glTF files with renamed materials link
 and index buffers once, but each copy has its own surface records, bone weights, rigid lists, collision trees and
 bone arrays, about 5.6 KB per camo for a BO2 MP7 view model.) Unlinked, it dumps like the stock camo models: its LODs
 name the base model's surfaces, its glTF files are the base geometry with the new materials, and its console file
-links again to the same fastfile.
+links again to the same fastfile. Camo models built this way were not tested on a console; the tested camo models
+are copies of the base model's glTF files.
 
 ## Fonts
 

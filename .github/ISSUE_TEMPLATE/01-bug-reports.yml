@@ -31,7 +31,7 @@ body:
     attributes:
       label: OpenAssetTools version
       description: The version of OpenAssetTools you encountered the bug with. Can be checked with the `--version` flag. E.g. `./Linker --version`
-      placeholder: xenon-v0.1.0-beta.1
+      placeholder: xenon-v1.0.0
   - type: upload
     id: files
     attributes:

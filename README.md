@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/images/header.jpg" width="888" alt="OpenAssetTools IW5 Xbox 360: fastfile tools for Modern Warfare 3 on Xbox 360"></p>
 
 <p align="center">
-  <a href="https://github.com/xecli/OpenAssetTools/releases"><img src="https://img.shields.io/badge/release-xenon--v0.1.0--beta.1-orange" alt="Release xenon-v0.1.0-beta.1"></a>
+  <a href="https://github.com/xecli/OpenAssetTools/releases"><img src="https://img.shields.io/badge/release-xenon--v1.0.0-blue" alt="Release xenon-v1.0.0"></a>
   <a href="#requirements"><img src="https://img.shields.io/badge/platform-Xbox%20360%20%7C%20MW3%20TU24-107C10" alt="Platform: Xbox 360, MW3 TU24"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-blue" alt="Licence: GPL-3.0"></a>
   <a href="https://www.patreon.com/c/XeCLI"><img src="https://img.shields.io/badge/Patreon-Support-F96854?logo=patreon&logoColor=white" alt="Support on Patreon"></a>
@@ -10,7 +10,7 @@
 
 # OpenAssetTools IW5 Xbox 360
 
-**Release: OpenAssetTools IW5 Xbox 360 xenon-v0.1.0-beta.1** (pre-release, tag `xenon-v0.1.0-beta.1`)
+**Release: OpenAssetTools IW5 Xbox 360 xenon-v1.0.0** (tag `xenon-v1.0.0`)
 
 **Documentation: [xecli.github.io/OpenAssetTools](https://xecli.github.io/OpenAssetTools/)**, the guide and full
 reference for the IW5 Xbox 360 support.
@@ -54,7 +54,7 @@ Fixes in the shared code also apply to the PC games.
 
 ## Download and install
 
-1. Download `oat-xenon-v0.1.0-beta.1.zip` from the [Releases page](https://github.com/xecli/OpenAssetTools/releases).
+1. Download `oat-xenon-v1.0.0.zip` from the [Releases page](https://github.com/xecli/OpenAssetTools/releases).
 2. Extract it to any folder (not inside the game folder). The tools need no installation.
 3. Open a command prompt there and run a tool with `--help`, or drop map folders and images on `MapPackager.exe` and
    `XenonImageConverter.exe`.
@@ -132,7 +132,7 @@ Every stock fastfile is dumped, rebuilt and compared before a release. Details:
 | [docs/IW5Xenon.md](docs/IW5Xenon.md) | Full reference: linking rules, materials and images, font fields and checks, sound checks, MapPackager |
 | [docs/SupportedAssetTypes.md](docs/SupportedAssetTypes.md#iw5-xenon-call-of-duty-modern-warfare-3-xbox-360) | Dump and load support for each asset type |
 | [docs/IW5XenonZoneCode.md](docs/IW5XenonZoneCode.md) | Why the zone code is hand-written, how it is checked, and the plan for generated code |
-| [docs/release-notes/iw5xenon-1.md](docs/release-notes/iw5xenon-1.md) | Release notes for xenon-v0.1.0-beta.1 |
+| [docs/release-notes/iw5xenon-1.md](docs/release-notes/iw5xenon-1.md) | Release notes for xenon-v1.0.0 |
 | [openassettools.dev](https://openassettools.dev) | Upstream OAT documentation (all games) |
 | [README.upstream.md](README.upstream.md) | The upstream OpenAssetTools README |
 
@@ -144,11 +144,13 @@ Every stock fastfile is dumped, rebuilt and compared before a release. Details:
   Read the [Xbox Live note](https://github.com/xecli/codxe#xbox-live) in the CodXe IW5 README before you sign in.
 - Shaders are used as dumped: technique sets can be rebuilt from their dumped files, but not compiled from HLSL.
 - Maps cannot yet be ported from the PC games or other platforms: there is no world asset converter yet. Stock map
-  zones can be dumped, edited and linked again.
+  zones can be dumped, edited and linked again, but an edited stock map zone loaded on the console was not tested.
 - The game's material pool holds 4704 materials and the largest stock maps use nearly all of it, so a map or mod that
   adds many materials can fail to load. CodXe IW5 lists at most 16 custom maps.
 - `uimap`, `aitype`, `mptype`, `character` and `xmodelalias` are never loaded by the game from a fastfile, so zones
   containing them are refused.
+- Camo models that share their base model's surfaces (`surfacesFrom`) link on the PC but were not tested on a
+  console; the tested camo models are copies of the base model's glTF files.
 - Models built from glTF files carry no model collision. Placed props need collision from elsewhere.
 - New weapons get no new HUD or kill feed icons and no new attachment tags yet.
 - Animations: only stock player animations replaced under their stock names are proven (idles). There is no public
@@ -173,7 +175,7 @@ More in [Limits](docs/IW5XenonGuide.md#limits).
 
 Attach to a report:
 
-1. the release, `xenon-v0.1.0-beta.1`, and the fastfile or zone you used;
+1. the release, `xenon-v1.0.0`, and the fastfile or zone you used;
 2. the tool output: run the Linker or Unlinker again with `--log-file <file>` (and `-v` for detailed messages). The file starts with the tool version and the arguments;
 3. for a problem on the console: `codxe.log` from `_codxe\games\iw5\`, `codxe.prev.log` after a crash or freeze, your `codxe.json` and the CodXe IW5 build string from the first line of `codxe.log`.
 

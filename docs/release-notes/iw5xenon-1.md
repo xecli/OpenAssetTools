@@ -1,7 +1,7 @@
-# OpenAssetTools IW5 Xbox xenon-v0.1.0-beta.1
+# OpenAssetTools IW5 Xbox xenon-v1.0.0
 
 Based on upstream OpenAssetTools after v0.34.1. Tags of this fork are `xenon-v<version>` so that they never clash
-with upstream tags (this release: `xenon-v0.1.0-beta.1`, a pre-release). The release zip holds 64-bit Windows binaries
+with upstream tags (this release: `xenon-v1.0.0`). The release zip holds 64-bit Windows binaries
 (MSVC, Release, x64); see [IW5XenonGuide.md](../IW5XenonGuide.md) to get started.
 
 ## Added
@@ -12,15 +12,17 @@ with upstream tags (this release: `xenon-v0.1.0-beta.1`, a pre-release). The rel
 - XMA2 sounds, fonts built from TrueType files (with options), images and `.menu` text.
 - Models built from glTF files: rigid models (weapons, props, multi-bone props with moving parts) and skinned models
   (viewhands, player bodies), with surface info, bone bounds and `memUsage` written as the game expects; camo models
-  that share the surfaces of their base model (`surfacesFrom`).
+  that share the surfaces of their base model (`surfacesFrom`; links on the PC, not tested on a console).
 - Animations (`xanim`) from the IW5 PC compiled format or the dumped Xbox 360 file, with rotations packed for the
   console.
 - Materials and technique sets built from files (technique sets from dumped shader binaries), effects (FX),
   skybox cube maps and localized strings.
-- Checked on a console with CodXe IW5 (2026-11-28 to 2026-12-01): sounds, visions, localized strings, per-map and
+- Checked on a console with CodXe IW5 (2026-11-28 to 2026-12-04): sounds, visions, localized strings, per-map and
   loading-screen images, a skybox, a new material and a new technique set, effects, new weapons from another game,
-  viewhands, custom player models, map props and an animated prop. See the documentation site's Status page.
-- Map zones can be unlinked and linked again with the stock fastfile loaded.
+  viewhands, custom player models, map props and an animated prop, and menus (a replaced stock popup, the replaced HUD
+  menu list and a new menu opened by a script). See the documentation site's Status page.
+- Map zones can be unlinked and linked again with the stock fastfile loaded (checked on the PC; an edited stock map
+  zone was not loaded on a console).
 - Tools:
   - `Linker` and `Unlinker` support `IW5XENON`.
   - `XenonImageConverter` converts images to and from the Xbox 360 texture format.

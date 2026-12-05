@@ -181,22 +181,12 @@ sounds link with or without their record chunk. See
 ## Camo models
 
 A weapon camo is a model of its own per camo (`gunModel2` ... `gunModel14` of the weapon file) that differs from the
-base model only in its materials. Build it with `surfacesFrom` instead of a copy of the base model's glTF files, so
-the zone stores the mesh once, as the stock camo models do:
+base model only in its materials. Build each camo model from a copy of the base model's glb files with the camo
+materials named in them; this is the form tested on the console. The documentation site's "Camos on new weapons" page
+has the steps.
 
-```json
-{
-    "_type": "xmodel",
-    "_version": 2,
-    "_game": "iw5",
-    "surfacesFrom": "viewmodel_mygun",
-    "materials": {
-        "mq/mtl_mygun": "mq/mtl_mygun_snow"
-    }
-}
-```
-
-The base model must be in the same zone. See [IW5Xenon.md](IW5Xenon.md#shared-surfaces-camo-models).
+Camo models that share the base model's surfaces (a model JSON with `surfacesFrom`, see
+[IW5Xenon.md](IW5Xenon.md#shared-surfaces-camo-models)) link on the PC but were not tested on a console.
 
 ## Limits
 
@@ -205,7 +195,9 @@ The base model must be in the same zone. See [IW5Xenon.md](IW5Xenon.md#shared-su
   them are refused.
 - Shaders are used as dumped: technique sets can be rebuilt from their dumped files, but not compiled from HLSL.
 - World assets (clip map, com world, gfx world and the others of a map) can be dumped and linked again from a stock map,
-  but there is no converter from the PC games or other platforms yet, so a map cannot be ported from them.
+  but there is no converter from the PC games or other platforms yet, so a map cannot be ported from them. A stock map
+  zone dumped, edited, linked again and loaded in place of the stock map was not tested on a console.
+- A menu list under a new name was not tested on a console; new menus added to a stock menu list were.
 - The game's material pool holds 4704 materials. The largest stock maps use nearly all of it, so a map or mod that adds
   many materials can fail to load with the engine's error.
 - CodXe IW5 lists at most 16 custom maps.
