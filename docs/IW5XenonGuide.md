@@ -191,7 +191,7 @@ Camo models that share the base model's surfaces (a model JSON with `surfacesFro
 ## Limits
 
 - Written fastfiles are unsigned; the console loads them with CodXe IW5.
-- The game never loads `ui_map`, `aitype`, `mptype`, `character` or `xmodelalias` from a fastfile, so zones that contain
+- The game never loads `uimap`, `aitype`, `mptype`, `character` or `xmodelalias` from a fastfile, so zones that contain
   them are refused.
 - Shaders are used as dumped: technique sets can be rebuilt from their dumped files, but not compiled from HLSL.
 - World assets (clip map, com world, gfx world and the others of a map) can be dumped and linked again from a stock map,

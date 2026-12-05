@@ -37,4 +37,4 @@ with upstream tags (this release: `xenon-v1.0.0`). The release zip holds 64-bit 
 
 - Written fastfiles are unsigned; on the console, load them with CodXe IW5.
 - Zone load and write code is written by hand rather than generated; see [IW5XenonZoneCode.md](../IW5XenonZoneCode.md).
-- `ui_map`, `aitype`, `mptype`, `character` and `xmodelalias` are never loaded by the game from a fastfile; zones containing them are rejected.
+- `uimap`, `aitype`, `mptype`, `character` and `xmodelalias` are never loaded by the game from a fastfile; zones containing them are rejected.
