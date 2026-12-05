@@ -17,10 +17,14 @@ with upstream tags (this release: `xenon-v1.0.0`). The release zip holds 64-bit 
   console.
 - Materials and technique sets built from files (technique sets from dumped shader binaries), effects (FX),
   skybox cube maps and localized strings.
-- Checked on a console with CodXe IW5 (2026-11-28 to 2026-12-04): sounds, visions, localized strings, per-map and
-  loading-screen images, a skybox, a new material and a new technique set, effects, new weapons from another game,
-  viewhands, custom player models, map props and an animated prop, and menus (a replaced stock popup, the replaced HUD
-  menu list and a new menu opened by a script). See the documentation site's Status page.
+- Checked on a console with CodXe IW5 (2026-11-28 to 2026-12-04): sounds (weapon fire, footsteps, menu music and the
+  announcer included), visions, localized strings, per-map and loading-screen images, a skybox, a new material and a
+  new technique set, effects (one written from scratch included), new weapons from another game, a gun made in
+  Blender, a new weapon with its own HUD and kill icon, viewhands (a reshaped mesh included), custom player models (in
+  free-for-all and prone too), animations (first-person, sprint, death and ladder animations under their stock names,
+  and a new animation name), map props and an animated prop, and menus (a replaced stock popup, the replaced HUD menu
+  list and a new menu opened by a script). The Starter Pack's example mods show how; see the documentation site's
+  Status page.
 - Map zones can be unlinked and linked again with the stock fastfile loaded (checked on the PC; an edited stock map
   zone was not loaded on a console).
 - Tools:

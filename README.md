@@ -152,14 +152,18 @@ Every stock fastfile is dumped, rebuilt and compared before a release. Details:
 - Camo models that share their base model's surfaces (`surfacesFrom`) link on the PC but were not tested on a
   console; the tested camo models are copies of the base model's glTF files.
 - Models built from glTF files carry no model collision. Placed props need collision from elsewhere.
-- New weapons get no new HUD or kill feed icons and no new attachment tags yet.
-- Animations: only stock player animations replaced under their stock names are proven (idles). There is no public
-  converter from FBX or BVH.
+- New weapons can have their own HUD and kill feed icons (tested on a console; the Starter Pack's
+  [`cx_wpnicon`](https://github.com/xecli/iw5-xbox-starter-pack/tree/main/mods/cx_wpnicon) shows how). New attachment
+  tags are not supported yet.
+- Animations: third-person (idles, sprints, deaths, ladder) and first-person animations replaced under their stock
+  names, and a third-person animation under a new name (with the player anim tree and anim script in the same
+  `mod.ff`), were tested on a console; the Starter Pack's `cx_anim_viewmodel`, `cx_anim_sprint` and
+  `cx_anim_newname` show how. There is no public converter from FBX or BVH.
 - **New sounds need the Xbox 360 SDK.** Audio must be XMA2, encoded with the SDK's `xma2encode` in 2 KB blocks. The
   encoder is not included and is not a public download. Larger blocks can freeze the console, so the Linker refuses
   them. Pointing an alias at another stock sound, or reusing a dumped `.xma`, is not supported yet.
-- Many asset types can be dumped and linked but have no console test yet (for example first-person animations,
-  weapon sounds, languages other than English). The [Status](https://xecli.github.io/OpenAssetTools/status/) page
+- Some asset types can be dumped and linked but have no console test yet (for example languages other than English,
+  battle chatter, impact effect tables). The [Status](https://xecli.github.io/OpenAssetTools/status/) page
   lists what is proven and what is not.
 - `IW5Xenon` is one game among the games OAT supports; the limits above are for it only.
 - `ModMan` (the upstream GUI) is in the release zip but is experimental upstream and was not tested further for `IW5Xenon`.
