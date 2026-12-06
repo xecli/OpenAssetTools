@@ -1,4 +1,4 @@
- Read from fastfiles.                                                         |# Supported Asset Types
+# Supported Asset Types
 
 All asset types are supported to be loaded from other fastfiles in memory. The following section specify which assets
 are supported to be dumped to disk (using `Unlinker`) and loaded from disk (using `Linker`):
