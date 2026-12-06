@@ -179,7 +179,7 @@ A file without the record and without data links as an empty record, as a few st
 
 ## MapPackager
 
-`MapPackager` builds a custom map package for CodXe IW5's usermaps folder from a map folder (drop it on the exe): the
+`MapPackager` builds a custom map package from a map folder (drop it on the exe): the
 map zone (`<zone>.ff`), its loading screen (`loadscreen_<zone>` or `loadscreen`, `.dds` or `.png`), optional preview
 images (`preview_<zone>`, `preview_<zone>_lobby`, `preview_<zone>_vote`) and an optional `map.json`
 (`{"name": "...", "description": "...", "modes": "dm war"}`; `--name`, `--description` and `--modes` override it).
@@ -192,7 +192,7 @@ or `--output`:
 - `<zone>_preview.ff`: the map list, lobby and map vote pictures, with the same localized name and description;
 - `map.arena` with the map, its localize keys, the modes and the preview material (at most 47 characters of modes;
   without a request, the supported modes in menu order, as many as fit);
-- `<zone>.modes`: the same modes, which CodXe IW5 uses to confirm `map.arena`.
+- `<zone>.modes`: the same modes, for a loader to check `map.arena` against.
 
 A mode is listed when the map has the entities its TU24 mode script (`maps/mp/gametypes/<mode>.gsc`) cannot start
 without: the spawn points it looks up by `classname` and the objective entities it looks up by `targetname` (for

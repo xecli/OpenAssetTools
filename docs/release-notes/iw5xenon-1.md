@@ -17,7 +17,7 @@ with upstream tags (this release: `xenon-v1.0.0`). The release zip holds 64-bit 
   console.
 - Materials and technique sets built from files (technique sets from dumped shader binaries), effects (FX),
   skybox cube maps and localized strings.
-- Checked on a console with CodXe IW5: sounds, images, materials, effects, weapons, viewhands, player models,
+- Run on a console: sounds, images, materials, effects, weapons, viewhands, player models,
   animations, props and menus. Details on the documentation site's
   [Status](https://xecli.github.io/OpenAssetTools/status/) page.
 - Map zones can be unlinked and linked again with the stock fastfile loaded (checked on the PC; an edited stock map
@@ -30,6 +30,7 @@ with upstream tags (this release: `xenon-v1.0.0`). The release zip holds 64-bit 
 
 ## Known limits
 
-- Written fastfiles are unsigned; on the console, load them with CodXe IW5.
+- Written fastfiles are unsigned; running them on a console needs a loader such as
+  [CodXe IW5](https://github.com/xecli/codxe/blob/iw5/README.md).
 - Zone load and write code is written by hand rather than generated; see [IW5XenonZoneCode.md](../IW5XenonZoneCode.md).
 - `uimap`, `aitype`, `mptype`, `character` and `xmodelalias` are never loaded by the game from a fastfile; zones containing them are rejected.

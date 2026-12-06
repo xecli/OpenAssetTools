@@ -14,7 +14,7 @@ give you any rights to them.
 
 - `Unlinker` lists or dumps the assets of a fastfile (`.ff`) to files.
 - `Linker` builds a fastfile from a zone definition (`.zone`), files and other loaded fastfiles.
-- `MapPackager` builds a custom map package for CodXe IW5's usermaps folder from a map folder.
+- `MapPackager` builds a custom map package from a map folder.
 - `XenonImageConverter` turns `.png` and `.dds` files into console images, and dumped `.dds` images into `.png`.
 - `ImageConverter` is the upstream image converter (IWI and DDS of the PC games).
 
@@ -82,7 +82,9 @@ Linker --base-folder dump/mp_dome --asset-search-path dump/mp_dome --source-sear
 - A map zone that ships an arena file or a font gets a warning: the game takes such an asset in place of its own while
   the map is loaded.
 
-Written fastfiles are unsigned. On the console, load them with CodXe IW5.
+Written fastfiles are unsigned, so the stock game refuses them. Running them on a console needs a loader such as
+[CodXe IW5](https://github.com/xecli/codxe/blob/iw5/README.md); see
+[Testing on the console](https://xecli.github.io/OpenAssetTools/guide/console/).
 
 ## Images
 
@@ -103,7 +105,7 @@ XenonImageConverter --png images/*.dds
 
 ## Custom maps (MapPackager)
 
-`MapPackager` turns a map folder into the files of a package for CodXe IW5's usermaps folder. Drop the folder on
+`MapPackager` turns a map folder into the files of a custom map package. Drop the folder on
 `MapPackager.exe`, or run:
 
 ```
@@ -126,7 +128,7 @@ It writes `mp_example/package/` (or `--output <folder>`) with:
 - `map.arena`, the map's entry in the map list;
 - `mp_example.modes`, the modes the map supports.
 
-Copy the contents of `package` to `_codxe/games/iw5/usermaps/mp_example/` on the console.
+The `package` folder is what a loader on the console needs to offer the map.
 
 - `--name`, `--description` and `--modes` override `map.json` (one map folder at a time).
 - A mode is listed only when the map has the spawn points and objective entities its mode script needs. Without
@@ -186,7 +188,7 @@ Camo models that share the base model's surfaces (a model JSON with `surfacesFro
 
 ## Limits
 
-- Written fastfiles are unsigned; the console loads them with CodXe IW5.
+- Written fastfiles are unsigned; the stock game refuses them.
 - The game never loads `uimap`, `aitype`, `mptype`, `character` or `xmodelalias` from a fastfile, so zones that contain
   them are refused.
 - Shaders are used as dumped: technique sets can be rebuilt from their dumped files, but not compiled from HLSL.
@@ -195,8 +197,7 @@ Camo models that share the base model's surfaces (a model JSON with `surfacesFro
   zone dumped, edited, linked again and loaded in place of the stock map is not tried on a console yet.
 - A menu list under a new name is not tried on a console yet; add new menus to a stock menu list instead.
 - The game's material pool holds 4704 materials. The largest stock maps use nearly all of it, so a map or mod that adds
-  many materials can fail to load with the engine's error; CodXe IW5 refuses such a start in the lobby.
-- CodXe IW5 lists at most 16 custom maps.
+  many materials can fail to load with the engine's error.
 - Models built from glTF files carry no model collision: the `collLod` number is stored, but no collision surfaces
   are written. Placed props need collision from elsewhere (for example a map's care package brush cloned onto an
   invisible `script_model`, see the documentation site's props guide).
