@@ -55,7 +55,7 @@ rest lists the assets, one per line, as `<type>,<name>`:
 >game,IW5Xenon
 >language,english
 
-rawfile,maps/mp/gametypes/_example.gsc
+rawfile,vision/mp_dome.vision
 material,my_material
 ```
 
@@ -94,7 +94,7 @@ Written fastfiles are unsigned, so the stock game refuses them. Running them on 
 ```
 XenonImageConverter loadscreen_mp_example.png
 XenonImageConverter --category 3 --semantic 2 tree_bark_col.dds
-XenonImageConverter --png images/*.dds
+XenonImageConverter --png images/weapon_camo_classic.dds
 ```
 
 - PNG files become DXT1 (opaque) or DXT5 (with alpha), with a full mip chain.
@@ -102,6 +102,8 @@ XenonImageConverter --png images/*.dds
 - `--semantic`, `--category`, `--flags` and `--swizzle` set the record fields a texture file does not carry; the
   defaults are those of most stock images.
 - With `--png`, the `.dds` files are written as `.png` instead (the base level; each face of a cube map separately).
+  The Windows command prompt does not expand `*`; for a whole folder use
+  `for %f in (images\*.dds) do XenonImageConverter --png "%f"`.
 
 ## Custom maps (MapPackager)
 
@@ -178,10 +180,10 @@ sounds link with or without their record chunk. See
 
 ## Camo models
 
-A weapon camo is a model of its own per camo (`gunModel2` ... `gunModel14` of the weapon file) that differs from the
+A weapon camo is a model of its own per camo (`gunModel2` ... `gunModel16` of the weapon file) that differs from the
 base model only in its materials. Build each camo model from a copy of the base model's glb files with the camo
-materials named in them. The documentation site's "Camos on new weapons" page
-has the steps.
+materials named in them. The documentation site's
+[Weapons and attachments](https://xecli.github.io/OpenAssetTools/game-assets/weapons/#camos) page has the steps.
 
 Camo models that share the base model's surfaces (a model JSON with `surfacesFrom`, see
 [IW5Xenon.md](IW5Xenon.md#shared-surfaces-camo-models)) link on the PC but are not tried on a console yet.
@@ -199,6 +201,5 @@ Camo models that share the base model's surfaces (a model JSON with `surfacesFro
 - The game's material pool holds 4704 materials. The largest stock maps use nearly all of it, so a map or mod that adds
   many materials can fail to load with the engine's error.
 - Models built from glTF files carry no model collision: the `collLod` number is stored, but no collision surfaces
-  are written. Placed props need collision from elsewhere (for example a map's care package brush cloned onto an
-  invisible `script_model`, see the documentation site's props guide).
+  are written. Placed props need collision from elsewhere, for example from the map or a script.
 - Only the TU24 build is supported. Fastfiles of other title updates, betas or other platforms are not.

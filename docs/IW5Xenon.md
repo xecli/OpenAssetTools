@@ -148,8 +148,11 @@ images and two-channel normal maps get their rebuilt blue channel.
 ```
 XenonImageConverter loadscreen_mp_example.png
 XenonImageConverter --category 3 --semantic 2 tree_bark_col.dds
-XenonImageConverter --png images/*.dds
+XenonImageConverter --png images/weapon_camo_classic.dds
 ```
+
+The Windows command prompt does not expand `*`; for a whole folder use
+`for %f in (images\*.dds) do XenonImageConverter --png "%f"`.
 
 ## Sounds
 

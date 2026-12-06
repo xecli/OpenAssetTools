@@ -27,8 +27,8 @@ the other games it supports work here as they do upstream.
 
 <table>
   <tr>
-    <td align="center" width="33%"><a href="docs/images/link.png"><img src="docs/images/link.png" width="280" alt="Linker output: a zone built into mod.ff with 0 warnings and 0 errors"></a><br><sub>The Linker builds a <code>mod.ff</code></sub></td>
-    <td align="center" width="33%"><a href="docs/images/dump-tree.png"><img src="docs/images/dump-tree.png" width="280" alt="Unlinker output and the folder tree of the dump: localized strings, effect JSON, sound, alias CSV, vision file and zone file"></a><br><sub>The Unlinker dumps it to editable files</sub></td>
+    <td align="center" width="33%"><a href="docs/images/link.png"><img src="docs/images/link.png" width="280" alt="Linker output: a zone with two localized strings and a vision file built into mod.ff with 0 warnings and 0 errors, then listed with Unlinker"></a><br><sub>The Linker builds a <code>mod.ff</code>, and the Unlinker lists it</sub></td>
+    <td align="center" width="33%"><a href="docs/images/dump-tree.png"><img src="docs/images/dump-tree.png" width="280" alt="Unlinker output and the folder tree of the dump: the string file, the vision file and the zone file"></a><br><sub>The Unlinker dumps it to editable files</sub></td>
     <td align="center" width="33%"><a href="docs/images/test-room-loading.jpg"><img src="docs/images/test-room-loading.jpg" width="280" alt="Loading screen of a custom map on the console"></a><br><sub>A custom map on the console, packaged with <code>MapPackager</code></sub></td>
   </tr>
 </table>
