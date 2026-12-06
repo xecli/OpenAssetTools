@@ -124,52 +124,46 @@ are supported to be dumped to disk (using `Unlinker`) and loaded from disk (usin
 
 ## IW5 Xenon (Call of Duty: Modern Warfare 3, Xbox 360)
 
-The Xbox 360 build (TU24) is registered as its own game (`IW5XENON`). Its fastfiles are big-endian and compressed with
-XMemCompress (LZX). All asset types can be read from fastfiles and written into new ones; `Unlinker` dumps the types
-marked below and `Linker` loads the types marked as loadable from files. See [IW5Xenon.md](IW5Xenon.md) for the file
+The Xbox 360 build (TU24) is registered as its own game (`IW5Xenon`). Its fastfiles are big-endian and compressed with
+XMemCompress (LZX). All asset types can be read from fastfiles and written into new ones; `Unlinker` dumps every
+type below and `Linker` loads every one of them from files. See [IW5Xenon.md](IW5Xenon.md) for the file
 formats, linking and the tools.
 
-| Asset Type           | Dumping Support | Loading Support | Notes                                                                                                                                  |
-|----------------------|-----------------|-----------------|----------------------------------------------------------------------------------------------------------------------------------------|
-| PhysPreset           | ✅              | ✅              | Dumped as an info string.                                                                                                              |
-| PhysCollmap          | ✅              | ✅              | JSON (`physcollmap/<name>.json`): geometry, brushes and sides by member name; planes in one array the sides index.                     |
-| XAnimParts           | ✅              | ✅              | Read from `xanim/<name>.xbox360.xanim` as stored; without it from the IW5 PC compiled animation, rotations packed again.               |
-| XModelSurfs          | ✅              | ✅              | Written to `xmodelsurfs/<name>.xbox360.xmodelsurfs` as stored, buffers shared with earlier surfaces as aliases; also in the LOD files. |
-| XModel               | ✅              | ✅              | Read from `xmodel/<name>.xbox360.xmodel` as stored; without it built from the model JSON and glTF LODs (`<name>_lod<n>` surfaces).     |
-| Material             | ✅              | ✅              | IW5 material JSON (state bits and samplers decoded) plus the Xbox 360 fields, water textures with their wave data.                     |
-| MaterialPixelShader  | ✅              | ✅              | Dumped and loaded as the stored program parts (`shader_bin/ps_<name>.cached.bin` and `.physical.bin`), precompiled microcode.         |
-| MaterialTechniqueSet | ✅              | ✅              | `.techset` in the IW5 PC format and `.tech` text listing each pass as stored; compiled back like IW5 PC. Vertex shaders: `vs_` files. |
-| GfxImage             | ✅              | ✅              | Untiled and byte-swapped to DDS with all mip levels; loads from `.xbox360.img` or `.dds`. Water images have no pixels to dump.         |
-| snd_alias_list_t     | ✅              | ✅              | Dumped as CSV, one row per alias and language variant.                                                                                 |
-| SndCurve             | ✅              | ✅              |                                                                                                                                        |
-| LoadedSound          | ✅              | ✅              | Dumped as RIFF XMA2 (`.xma`) around the stored XMA data.                                                                              |
-| clipMap_t            | ✅              | ✅              | JSON (`clipmap/<name>.json`) with records and arrays in `.bin`; ClipInfos and shared arrays as pool indices, map ents triggers.        |
-| ComWorld             | ✅              | ✅              | JSON (`comworld/<name>.json`): primary lights by member name.                                                                          |
-| GlassWorld           | ✅              | ✅              | JSON (`glassworld/<name>.json`): glass data, pieces and names by member name.                                                          |
-| PathData             | ✅              | ✅              | JSON (`pathdata/<name>.json`, `pathVis` in `.bin`): nodes and links by member name, tree children by index.                            |
-| VehicleTrack         | ✅              | ✅              | JSON (`vehicletrack/<name>.json`): segments, sectors and obstacles by member name; branches by index.                                 |
-| MapEnts              | ✅              | ✅              | Stored inside the clipmap: entity text as `.ents`, triggers in the clipmap JSON; created with the clipmap.                             |
-| FxWorld              | ✅              | ✅              | JSON (`fxworld/<name>.json`): glass system by member name, glass definitions, stored buffers in `.bin`.                                |
-| GfxWorld             | ✅              | ✅              | JSON (`gfxworld/<name>.json`): root record, record arrays and buffers in `.bin`, assets by name; runtime sizes derived.                |
-| GfxLightDef          | ✅              | ✅              |                                                                                                                                        |
-| Font_s               | ✅              | ✅              | Dumped in the IW5 compiled font JSON form; compiled from TrueType files like IW5.                                                      |
-| MenuList             | ✅              | ✅              | The output is decompiled. The result will not be the same as the input. Menu lists and their menus link from the dumped `.menu` text.  |
-| menuDef_t            | ✅              | ✅              | See menulist. Menus load as part of a menu list.                                                                                       |
-| LocalizeEntry        | ✅              | ✅              |                                                                                                                                        |
-| WeaponAttachment     | ✅              | ✅              | IW5 attachment JSON; optional `nullFields` names null display name and model arrays.                                                   |
-| WeaponCompleteDef    | ✅              | ✅              | Dumped as an IW5 info string, with its accuracy graphs.                                                                                |
-| FxEffectDef          | ✅              | ✅              | JSON (`fx/<name>.json`): fields of the effect and its elements by name, assets by name; counts and totalSize from the parts.           |
-| FxImpactTable        | ✅              | ✅              | JSON (`impactfx/<name>.json`): the effect of each impact type on each surface and flesh type, by name.                                 |
-| SurfaceFxTable       | ✅              | ✅              | JSON (`surfacefx/<name>.json`): the six entries, effects by surface name; the unnamed table is `surfacefx/.json`.                      |
-| SndDriverGlobals     | ✅              | ✅              | The table of 26 reverb settings, big-endian as stored (`snddriverglobals/<name>.bin`).                                                 |
-| RawFile              | ✅              | ✅              | An empty rawfile is an empty file, except the one every zone has named after itself. A rawfile named `*` is stored as `_`.             |
-| ScriptFile           | ✅              | ✅              | Dumped as binary (`.gscbin`).                                                                                                          |
-| StringTable          | ✅              | ✅              |                                                                                                                                        |
-| LeaderboardDef       | ✅              | ✅              |                                                                                                                                        |
-| StructuredDataDefSet | ✅              | ✅              | Common text form; `<name>.json` holds what it has no field for (validations, struct bit offsets, array tables).                        |
-| TracerDef            | ✅              | ✅              | Dumped as an IW5 info string.                                                                                                          |
-| VehicleDef           | ✅              | ✅              | Dumped as an IW5 info string.                                                                                                          |
-| AddonMapEnts         | ✅              | ✅              | Spec Ops only. Entity text; brush collision (if any) in `addonmapents/<name>.json`, without it the no-brush collision.                 |
+- **PhysPreset**: Dumped as an info string.
+- **PhysCollmap**: JSON (`physcollmap/<name>.json`): geometry, brushes and sides by member name; planes in one array the sides index.
+- **XAnimParts**: Read from `xanim/<name>.xbox360.xanim` as stored; without it from the IW5 PC compiled animation, rotations packed again.
+- **XModelSurfs**: Written to `xmodelsurfs/<name>.xbox360.xmodelsurfs` as stored, buffers shared with earlier surfaces as aliases; also in the LOD files.
+- **XModel**: Read from `xmodel/<name>.xbox360.xmodel` as stored; without it built from the model JSON and glTF LODs (`<name>_lod<n>` surfaces).
+- **Material**: IW5 material JSON (state bits and samplers decoded) plus the Xbox 360 fields, water textures with their wave data.
+- **MaterialPixelShader**: Dumped and loaded as the stored program parts (`shader_bin/ps_<name>.cached.bin` and `.physical.bin`), precompiled microcode.
+- **MaterialTechniqueSet**: `.techset` in the IW5 PC format and `.tech` text listing each pass as stored; compiled back like IW5 PC. Vertex shaders: `vs_` files.
+- **GfxImage**: Untiled and byte-swapped to DDS with all mip levels; loads from `.xbox360.img` or `.dds`. Water images have no pixels to dump.
+- **snd_alias_list_t**: Dumped as CSV, one row per alias and language variant.
+- **LoadedSound**: Dumped as RIFF XMA2 (`.xma`) around the stored XMA data.
+- **clipMap_t**: JSON (`clipmap/<name>.json`) with records and arrays in `.bin`; ClipInfos and shared arrays as pool indices, map ents triggers.
+- **ComWorld**: JSON (`comworld/<name>.json`): primary lights by member name.
+- **GlassWorld**: JSON (`glassworld/<name>.json`): glass data, pieces and names by member name.
+- **PathData**: JSON (`pathdata/<name>.json`, `pathVis` in `.bin`): nodes and links by member name, tree children by index.
+- **VehicleTrack**: JSON (`vehicletrack/<name>.json`): segments, sectors and obstacles by member name; branches by index.
+- **MapEnts**: Stored inside the clipmap: entity text as `.ents`, triggers in the clipmap JSON; created with the clipmap.
+- **FxWorld**: JSON (`fxworld/<name>.json`): glass system by member name, glass definitions, stored buffers in `.bin`.
+- **GfxWorld**: JSON (`gfxworld/<name>.json`): root record, record arrays and buffers in `.bin`, assets by name; runtime sizes derived.
+- **Font_s**: Dumped in the IW5 compiled font JSON form; compiled from TrueType files like IW5.
+- **MenuList**: The output is decompiled. The result will not be the same as the input. Menu lists and their menus link from the dumped `.menu` text.
+- **menuDef_t**: See menulist. Menus load as part of a menu list.
+- **WeaponAttachment**: IW5 attachment JSON; optional `nullFields` names null display name and model arrays.
+- **WeaponCompleteDef**: Dumped as an IW5 info string, with its accuracy graphs.
+- **FxEffectDef**: JSON (`fx/<name>.json`): fields of the effect and its elements by name, assets by name; counts and totalSize from the parts.
+- **FxImpactTable**: JSON (`impactfx/<name>.json`): the effect of each impact type on each surface and flesh type, by name.
+- **SurfaceFxTable**: JSON (`surfacefx/<name>.json`): the six entries, effects by surface name; the unnamed table is `surfacefx/.json`.
+- **SndDriverGlobals**: The table of 26 reverb settings, big-endian as stored (`snddriverglobals/<name>.bin`).
+- **RawFile**: An empty rawfile is an empty file, except the one every zone has named after itself. A rawfile named `*` is stored as `_`.
+- **ScriptFile**: Dumped as binary (`.gscbin`).
+- **StructuredDataDefSet**: Common text form; `<name>.json` holds what it has no field for (validations, struct bit offsets, array tables).
+- **TracerDef**: Dumped as an IW5 info string.
+- **VehicleDef**: Dumped as an IW5 info string.
+- **AddonMapEnts**: Spec Ops only. Entity text; brush collision (if any) in `addonmapents/<name>.json`, without it the no-brush collision.
+- **SndCurve**, **GfxLightDef**, **LocalizeEntry**, **StringTable**, **LeaderboardDef**: dumped and loaded.
 
 ## QOS (007: Quantum of Solace)
 

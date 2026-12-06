@@ -4,7 +4,7 @@
 > [documentation site](https://xecli.github.io/OpenAssetTools/). This file stays in the repository for reference.
 
 This guide shows how to use the OpenAssetTools tools with the Xbox 360 build of Modern Warfare 3 (title update 24),
-which OAT calls `IW5XENON`. The full reference, with every file format and option, is [IW5Xenon.md](IW5Xenon.md); the
+which OAT calls `IW5Xenon`. The full reference, with every file format and option, is [IW5Xenon.md](IW5Xenon.md); the
 asset types each tool handles are listed in [SupportedAssetTypes.md](SupportedAssetTypes.md).
 
 You need your own copy of the game's files. OAT does not come with any game content, and dumping game files does not
@@ -12,13 +12,11 @@ give you any rights to them.
 
 ## The tools
 
-| Tool | What it does |
-|---|---|
-| `Unlinker` | Lists or dumps the assets of a fastfile (`.ff`) to files. |
-| `Linker` | Builds a fastfile from a zone definition (`.zone`), files and other loaded fastfiles. |
-| `MapPackager` | Builds the files of a custom map package for CodXe IW5's usermaps folder from a map folder. |
-| `XenonImageConverter` | Turns `.png` and `.dds` files into console images, and dumped `.dds` images into `.png`. |
-| `ImageConverter` | The upstream image converter (IWI and DDS of the PC games). |
+- `Unlinker` lists or dumps the assets of a fastfile (`.ff`) to files.
+- `Linker` builds a fastfile from a zone definition (`.zone`), files and other loaded fastfiles.
+- `MapPackager` builds a custom map package for CodXe IW5's usermaps folder from a map folder.
+- `XenonImageConverter` turns `.png` and `.dds` files into console images, and dumped `.dds` images into `.png`.
+- `ImageConverter` is the upstream image converter (IWI and DDS of the PC games).
 
 All tools are command line programs. Run any of them with `--help` to see its options, and `--version` to see its
 version. `MapPackager` and `XenonImageConverter` also accept files and folders dropped on the exe.
@@ -114,13 +112,11 @@ MapPackager mp_example
 
 The folder is named after the map zone and holds:
 
-| File | |
-|---|---|
-| `mp_example.ff` | The map zone. The name must be `mp_<name>`, at most 31 characters from `a-z`, `0-9` and `_`. |
-| `loadscreen_mp_example.png` (or `.dds`, or `loadscreen.png`) | The loading screen. Required. |
-| `preview_mp_example.png` | Optional. The picture in the map list; defaults to the loading screen. |
-| `preview_mp_example_lobby.png`, `preview_mp_example_vote.png` | Optional. Lobby background and map vote picture; default to the preview. |
-| `map.json` | Optional. `{"name": "Example", "description": "A small map", "modes": "dm war"}` |
+- `mp_example.ff`: the map zone, named `mp_<name>`, at most 31 characters from `a-z`, `0-9` and `_`.
+- `loadscreen_mp_example.png` (or `.dds`, or `loadscreen.png`): the loading screen. Required.
+- `preview_mp_example.png`: optional; the picture in the map list, defaulting to the loading screen.
+- `preview_mp_example_lobby.png`, `preview_mp_example_vote.png`: optional lobby and map vote pictures.
+- `map.json`: optional, `{"name": "Example", "description": "A small map", "modes": "dm war"}`.
 
 It writes `mp_example/package/` (or `--output <folder>`) with:
 
@@ -174,7 +170,7 @@ The fields are described in [IW5Xenon.md](IW5Xenon.md#fonts).
 ## Sounds
 
 Loaded sounds are XMA2 files (`sound/<name>.xma`). Encode them with the Xbox 360 SDK's `xma2encode` in 2 KB blocks
-(`/BlockSize 2`); the Linker refuses the encoder's larger blocks, because the console froze on such a sound. Dumped
+(`/BlockSize 2`); the Linker refuses larger blocks, because the encoder's default 64 KB blocks can freeze the console. Dumped
 sounds link with or without their record chunk. See
 [IW5Xenon.md](IW5Xenon.md#sounds).
 
@@ -182,11 +178,11 @@ sounds link with or without their record chunk. See
 
 A weapon camo is a model of its own per camo (`gunModel2` ... `gunModel14` of the weapon file) that differs from the
 base model only in its materials. Build each camo model from a copy of the base model's glb files with the camo
-materials named in them; this is the form tested on the console. The documentation site's "Camos on new weapons" page
+materials named in them. The documentation site's "Camos on new weapons" page
 has the steps.
 
 Camo models that share the base model's surfaces (a model JSON with `surfacesFrom`, see
-[IW5Xenon.md](IW5Xenon.md#shared-surfaces-camo-models)) link on the PC but were not tested on a console.
+[IW5Xenon.md](IW5Xenon.md#shared-surfaces-camo-models)) link on the PC but are not tried on a console yet.
 
 ## Limits
 
@@ -196,10 +192,10 @@ Camo models that share the base model's surfaces (a model JSON with `surfacesFro
 - Shaders are used as dumped: technique sets can be rebuilt from their dumped files, but not compiled from HLSL.
 - World assets (clip map, com world, gfx world and the others of a map) can be dumped and linked again from a stock map,
   but there is no converter from the PC games or other platforms yet, so a map cannot be ported from them. A stock map
-  zone dumped, edited, linked again and loaded in place of the stock map was not tested on a console.
-- A menu list under a new name was not tested on a console; new menus added to a stock menu list were.
+  zone dumped, edited, linked again and loaded in place of the stock map is not tried on a console yet.
+- A menu list under a new name is not tried on a console yet; add new menus to a stock menu list instead.
 - The game's material pool holds 4704 materials. The largest stock maps use nearly all of it, so a map or mod that adds
-  many materials can fail to load with the engine's error.
+  many materials can fail to load with the engine's error; CodXe IW5 refuses such a start in the lobby.
 - CodXe IW5 lists at most 16 custom maps.
 - Models built from glTF files carry no model collision: the `collLod` number is stored, but no collision surfaces
   are written. Placed props need collision from elsewhere (for example a map's care package brush cloned onto an
