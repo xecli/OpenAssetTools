@@ -64,7 +64,7 @@ namespace menu
         if (menu->window.name && menu->window.name[0] != ',')
             DumpItemParentWords(context, *menu);
 
-        if (ObjWriting::ShouldHandleAssetType(ASSET_TYPE_MENULIST))
+        if (ObjWriting::ShouldHandleAssetType(IW5Xenon::ASSET_TYPE_MENULIST))
         {
             // Make sure menu paths based on menu lists are created
             for (const auto* menuList : MenuListsInNamingOrder(context.m_zone))
