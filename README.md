@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/images/header.jpg" width="888" alt="OpenAssetTools IW5 Xbox 360: fastfile tools for Modern Warfare 3 on Xbox 360"></p>
+<p align="center"><img src="docs/images/header.png" width="888" alt="OpenAssetTools xenon-v1.0.0: open source modding tools for old Call of Duty games, with MW3 Xbox 360 support"></p>
 
 <p align="center">
   <a href="https://github.com/xecli/OpenAssetTools/releases"><img src="https://img.shields.io/badge/release-xenon--v1.0.0-blue" alt="Release xenon-v1.0.0"></a>
