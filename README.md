@@ -14,7 +14,7 @@
 
 # OpenAssetTools IW5 Xbox 360
 
-**Release: OAT IW5 Xbox v1.0.0** (tag `xenon-v1.0.0`)
+**Release: OpenAssetTools IW5 Xbox 360 v1.0.0** (tag `xenon-v1.0.0`)
 
 **Documentation: [xecli.github.io/OpenAssetTools](https://xecli.github.io/OpenAssetTools/)**: the guide, a page for
 every asset type and the full reference for the IW5 Xbox 360 support.
@@ -46,7 +46,17 @@ and adds:
 - a page for each asset type at [xecli.github.io/OpenAssetTools](https://xecli.github.io/OpenAssetTools/) (upstream:
   [openassettools.dev](https://openassettools.dev)).
 
-Fixes in the shared code also apply to the PC games.
+Fixes in the shared code also change the PC games:
+
+- the Linker builds a zone definition that has no assets, builds the targets a definition names, reports an invalid
+  language or build time instead of crashing, stops cleanly on a zone without a game and removes a half-written
+  fastfile;
+- CSV files with quoted fields are read correctly;
+- a texture with only part of its mip levels is decompressed and converted without reading past its data;
+- menus: adjacent strings in `enableDvar`, `showDvar` and the related blocks are joined again, and the IW5-only
+  keywords are parsed only for IW5;
+- IW5: menu list conversion, and the loading and dumping of weapons, attachments, physics presets, scripts and
+  leaderboards; speeds in miles per hour are dumped so that they link back to the same value.
 
 ## Requirements
 
@@ -131,13 +141,15 @@ What is proven and what is not: the [Status](https://xecli.github.io/OpenAssetTo
 ## Get help
 
 - **Discord:** ask in `#help` on the XeCLI Discord: https://discord.gg/7fyndzCjkk
-- **GitHub Issues:** report a bug on [xecli/OpenAssetTools](https://github.com/xecli/OpenAssetTools/issues), not upstream, for anything about `IW5Xenon`. See [CONTRIBUTING.md](CONTRIBUTING.md).
+- **GitHub Issues:** report a bug on [xecli/OpenAssetTools](https://github.com/xecli/OpenAssetTools/issues), not
+  upstream, for anything about `IW5Xenon`. See [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Docs:** the [Get help](https://xecli.github.io/OpenAssetTools/guide/get-help/) page says what to check first.
 
 Attach to a report:
 
 1. the release, `xenon-v1.0.0`, and the fastfile or zone you used;
-2. the tool output: run the Linker or Unlinker again with `--log-file <file>` (and `-v` for detailed messages). The file starts with the tool version and the arguments;
+2. the tool output: run the Linker or Unlinker again with `--log-file <file>` (and `-v` for detailed messages). The
+   file starts with the tool version and the arguments;
 3. the zone file you linked.
 
 ## Building from source
@@ -147,7 +159,8 @@ Clone with Git (the submodules are needed), then:
 - **Windows**: Visual Studio 2022 or newer (or its Build Tools) with the C++ desktop workload. Run `generate.bat`
   (it fetches Premake and the submodules and writes a Visual Studio 2026 solution; for 2022 run
   `build\premake5.exe vs2022`), then build `build/OpenAssetTools.sln`, or in a Developer Command Prompt:
-  `msbuild build\OpenAssetTools.sln -p:Configuration=Release -p:Platform=x64 -m`. The release zip is a Release x64 build.
+  `msbuild build\OpenAssetTools.sln -p:Configuration=Release -p:Platform=x64 -m`. The release zip is a Release x64
+  build.
   - ModMan: add `--modman` to the premake command and run `npm install` and `npm run build` (Node.js with npm 11.10
     or later) before building.
 - **Linux**: run `generate.sh`, then `./scripts/make-release.sh` (g++ 13 or later with multilib).

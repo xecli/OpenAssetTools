@@ -1,4 +1,4 @@
-# OAT IW5 Xbox v1.0.0 (tag `xenon-v1.0.0`)
+# OpenAssetTools IW5 Xbox 360 v1.0.0 (tag `xenon-v1.0.0`)
 
 Based on upstream OpenAssetTools after v0.34.1. Tags of this fork are `xenon-v<version>` so that they never clash
 with upstream tags (this release: `xenon-v1.0.0`). The release zip holds 64-bit Windows binaries
@@ -33,4 +33,5 @@ with upstream tags (this release: `xenon-v1.0.0`). The release zip holds 64-bit 
 - Written fastfiles are unsigned; running them on a console needs a loader such as
   [CodXe IW5](https://github.com/xecli/codxe/blob/iw5/README.md).
 - Zone load and write code is written by hand rather than generated; see [IW5XenonZoneCode.md](../IW5XenonZoneCode.md).
-- `uimap`, `aitype`, `mptype`, `character` and `xmodelalias` are never loaded by the game from a fastfile; zones containing them are rejected.
+- `uimap`, `aitype`, `mptype`, `character` and `xmodelalias` are never loaded by the game from a fastfile; zones
+  containing them are rejected.

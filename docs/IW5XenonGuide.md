@@ -174,9 +174,8 @@ The fields are described in [IW5Xenon.md](IW5Xenon.md#fonts).
 ## Sounds
 
 Loaded sounds are XMA2 files (`sound/<name>.xma`). Encode them with the Xbox 360 SDK's `xma2encode` in 2 KB blocks
-(`/BlockSize 2`); the Linker refuses larger blocks, because the encoder's default 64 KB blocks can freeze the console. Dumped
-sounds link with or without their record chunk. See
-[IW5Xenon.md](IW5Xenon.md#sounds).
+(`/BlockSize 2`); the Linker refuses larger blocks, because the encoder's default 64 KB blocks can freeze the
+console. Dumped sounds link with or without their record chunk. See [IW5Xenon.md](IW5Xenon.md#sounds).
 
 ## Camo models
 
