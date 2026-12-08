@@ -1,0 +1,26 @@
+/* Home page hero */
+.oat-hero {
+  text-align: center;
+  padding: 1.5rem 0 1rem;
+}
+.oat-hero img {
+  width: 96px;
+  height: 96px;
+}
+.oat-hero h1 {
+  margin: 0.6rem 0 0.4rem;
+  font-weight: 700;
+}
+.oat-hero p {
+  font-size: 1.05rem;
+  max-width: 42rem;
+  margin: 0 auto 1rem;
+}
+.oat-hero .md-button {
+  margin: 0.3rem;
+}
+
+/* Hide the duplicate page title on the home page */
+.md-content__inner > .oat-hero + h1 {
+  display: none;
+}
