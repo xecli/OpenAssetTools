@@ -35,8 +35,9 @@ the other games it supports work here as they do in Laupetin's OpenAssetTools.
 
 ## OpenAssetTools and this fork
 
-It keeps the tools of Laupetin's OpenAssetTools (Linker, Unlinker, ImageConverter, ModMan) and PC games (IW3, IW4, IW5, QOS, T4, T5, T6),
-and adds:
+It keeps the tools of Laupetin's OpenAssetTools (Linker, Unlinker, ImageConverter, ModMan) and its PC games: IW3
+(Modern Warfare), IW4 (Modern Warfare 2), IW5 (Modern Warfare 3), QOS (Quantum of Solace), T4 (World at War), T5
+(Black Ops) and T6 (Black Ops II). It adds:
 
 - the Xbox 360 build of MW3 TU24 (`IW5Xenon`): big-endian, LZX-compressed fastfiles, streamed images from
   `imagefile<n>.pak`, tiled textures converted to and from DDS and PNG;
@@ -83,7 +84,7 @@ release to check this code. The details: [docs/IW5XenonZoneCode.md](docs/IW5Xeno
 - **Game files:** your own copy of Modern Warfare 3 for the Xbox 360 with **title update 24**. OAT ships no game
   content.
 - **To run the results:** an Xbox 360 that runs unsigned code (RGH, JTAG or a development kit) and a loader such as
-  [CodXe IW5](https://github.com/xecli/codxe/blob/iw5/README.md); see
+  [CodXe IW5](https://github.com/xecli/codxe/tree/iw5); see
   [Testing on the console](https://xecli.github.io/OpenAssetTools/guide/console/).
 - **For new sounds:** the Xbox 360 SDK's `xma2encode` ([Sounds](docs/IW5XenonGuide.md#sounds)).
 
@@ -96,6 +97,8 @@ release to check this code. The details: [docs/IW5XenonZoneCode.md](docs/IW5Xeno
 4. Follow the [tutorial](https://xecli.github.io/OpenAssetTools/guide/first-mod/): dump stock zones, change two assets,
    build a `mod.ff` and check it (about 15 minutes). Then find your asset type under
    [Game Assets](https://xecli.github.io/OpenAssetTools/game-assets/).
+
+In short: dump a stock map, rebuild it, and package a map folder (here one named `mp_example`):
 
 ```
 Unlinker --search-path "<game folder>" -o dump/mp_dome mp_dome.ff
@@ -190,7 +193,7 @@ The binaries are written to `build/bin/<Configuration>_<platform>/`. The full in
 
 ## Related projects
 
-[CodXe IW5](https://github.com/xecli/codxe/blob/iw5/README.md) loads the fastfiles these tools build on the console.
+[CodXe IW5](https://github.com/xecli/codxe/tree/iw5) loads the fastfiles these tools build on the console.
 It is a separate project with its own documentation.
 
 ## Support
