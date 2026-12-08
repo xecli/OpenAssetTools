@@ -7,7 +7,7 @@ body:
     attributes:
       value: |
         Thanks for taking the time to report a bug! This tracker is for this fork. Problems with OpenAssetTools
-        itself or with the other games belong upstream: https://github.com/Laupetin/OpenAssetTools
+        itself or with the other games belong to Laupetin's OpenAssetTools: https://github.com/Laupetin/OpenAssetTools
   - type: textarea
     id: bug-description
     attributes:

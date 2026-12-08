@@ -47,11 +47,11 @@ against a local copy of the game; the tests in the repository use synthetic zone
 
 ## Plan
 
-The hand-written code stays while the generator has no support for platform or variant specific layouts and byte
-order. When upstream gains it, the plan is to describe the Xbox 360 layouts as a variant of IW5 and generate the
-loaders and writers for the asset types whose layouts have no game-specific decisions, one type at a time, keeping the
-corpus round trip and the byte-identical relinks as the acceptance test for each one. Types with linker decisions (see
-above) stay hand-written until the generator can take such rules.
+The hand-written code stays while the generator has no support for platform or variant specific layouts and byte order.
+When Laupetin's OpenAssetTools gains it, the plan is to describe the Xbox 360 layouts as a variant of IW5 and generate
+the loaders and writers for the asset types whose layouts have no game-specific decisions, one type at a time, keeping
+the corpus round trip and the byte-identical relinks as the acceptance test for each one. Types with linker decisions
+(see above) stay hand-written until the generator can take such rules.
 
 The loader and writer files already follow the generated naming and folder layout, so a type can be switched to
 generated code by replacing its folder.

@@ -16,7 +16,7 @@ give you any rights to them.
 - `Linker` builds a fastfile from a zone definition (`.zone`), files and other loaded fastfiles.
 - `MapPackager` builds a custom map package from a map folder.
 - `XenonImageConverter` turns `.png` and `.dds` files into console images, and dumped `.dds` images into `.png`.
-- `ImageConverter` is the upstream image converter (IWI and DDS of the PC games).
+- `ImageConverter` is the image converter from Laupetin's OpenAssetTools (IWI and DDS of the PC games).
 
 All tools are command line programs. Run any of them with `--help` to see its options, and `--version` to see its
 version. `MapPackager` and `XenonImageConverter` also accept files and folders dropped on the exe.

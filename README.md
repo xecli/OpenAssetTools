@@ -1,9 +1,9 @@
 <p align="center"><img src="docs/images/header.png" width="888" alt="OpenAssetTools xenon-v1.0.0: open source modding tools for old Call of Duty games, with MW3 Xbox 360 support"></p>
 
 <p align="center">
-  <a href="https://github.com/xecli/OpenAssetTools/releases"><img src="https://img.shields.io/badge/release-xenon--v1.0.0-blue" alt="Release xenon-v1.0.0"></a>
-  <a href="#requirements"><img src="https://img.shields.io/badge/platform-Xbox%20360%20%7C%20MW3%20TU24-107C10" alt="Platform: Xbox 360, MW3 TU24"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL--3.0-blue" alt="Licence: GPL-3.0"></a>
+  <a href="https://github.com/xecli/OpenAssetTools/releases"><img src="docs/images/badge-release.svg" alt="Release xenon-v1.0.0"></a>
+  <a href="#requirements"><img src="docs/images/badge-platform.svg" alt="Platform: Xbox 360, MW3 TU24"></a>
+  <a href="LICENSE"><img src="docs/images/badge-licence.svg" alt="Licence: GPL-3.0"></a>
 </p>
 
 <p align="center">
@@ -19,23 +19,23 @@
 **Documentation: [xecli.github.io/OpenAssetTools](https://xecli.github.io/OpenAssetTools/)**: the guide, a page for
 every asset type and the full reference for the IW5 Xbox 360 support.
 
-This fork of [OpenAssetTools](https://github.com/Laupetin/OpenAssetTools) (OAT) adds support for the **Xbox 360 build
-of Call of Duty: Modern Warfare 3, title update 24** (game `IW5Xenon`). It reads and writes MW3 Xbox 360 fastfiles for
+This fork of [OpenAssetTools](https://github.com/Laupetin/OpenAssetTools) (OAT) adds support for the **Xbox 360 build of
+Call of Duty: Modern Warfare 3, title update 24** (game `IW5Xenon`). It reads and writes MW3 Xbox 360 fastfiles for
 every asset type the game loads, dumps them to editable files, builds custom map packages and converts images to and
 from the console's texture format. OpenAssetTools itself is the work of Laupetin and the OpenAssetTools contributors;
-the other games it supports work here as they do upstream.
+the other games it supports work here as they do in Laupetin's OpenAssetTools.
 
 <table>
   <tr>
     <td align="center" width="33%"><a href="docs/images/link.png"><img src="docs/images/link.png" width="280" alt="Linker output: a zone with two localized strings and a vision file built into mod.ff with 0 warnings and 0 errors, then listed with Unlinker"></a><br><sub>The Linker builds a <code>mod.ff</code>, and the Unlinker lists it</sub></td>
     <td align="center" width="33%"><a href="docs/images/dump-tree.png"><img src="docs/images/dump-tree.png" width="280" alt="Unlinker output and the folder tree of the dump: the string file, the vision file and the zone file"></a><br><sub>The Unlinker dumps it to editable files</sub></td>
-    <td align="center" width="33%"><a href="docs/images/test-room-loading.jpg"><img src="docs/images/test-room-loading.jpg" width="280" alt="Loading screen of a custom map on the console"></a><br><sub>A custom map on the console, packaged with <code>MapPackager</code></sub></td>
+    <td align="center" width="33%"><a href="docs/images/custom-maps-list.jpg"><img src="docs/images/custom-maps-list.jpg" width="280" alt="The console map list with the CUSTOM MAPS row that lists maps packaged with MapPackager"></a><br><sub>Maps packaged with <code>MapPackager</code> in the console's <b>CUSTOM MAPS</b> row</sub></td>
   </tr>
 </table>
 
-## Upstream OpenAssetTools and this fork
+## OpenAssetTools and this fork
 
-It keeps upstream's tools (Linker, Unlinker, ImageConverter, ModMan) and PC games (IW3, IW4, IW5, QOS, T4, T5, T6),
+It keeps the tools of Laupetin's OpenAssetTools (Linker, Unlinker, ImageConverter, ModMan) and PC games (IW3, IW4, IW5, QOS, T4, T5, T6),
 and adds:
 
 - the Xbox 360 build of MW3 TU24 (`IW5Xenon`): big-endian, LZX-compressed fastfiles, streamed images from
@@ -43,8 +43,8 @@ and adds:
 - `MapPackager`, for custom map packages (loading screen, preview zones, `map.arena`, modes), and
   `XenonImageConverter`;
 - fonts from TrueType files checked against the stock font each one replaces;
-- a page for each asset type at [xecli.github.io/OpenAssetTools](https://xecli.github.io/OpenAssetTools/) (upstream:
-  [openassettools.dev](https://openassettools.dev)).
+- a page for each asset type at [xecli.github.io/OpenAssetTools](https://xecli.github.io/OpenAssetTools/) (Laupetin's
+  OpenAssetTools documentation: [openassettools.dev](https://openassettools.dev)).
 
 Fixes in the shared code also change the PC games:
 
@@ -57,6 +57,24 @@ Fixes in the shared code also change the PC games:
   keywords are parsed only for IW5;
 - IW5: menu list conversion, and the loading and dumping of weapons, attachments, physics presets, scripts and
   leaderboards; speeds in miles per hour are dumped so that they link back to the same value.
+
+## How the Xbox 360 support is built
+
+Every other game in OpenAssetTools reads and writes its fastfiles with code that a generator (ZoneCodeGenerator)
+writes from a description of the game's data structures. The MW3 Xbox 360 support cannot use it yet, so its fastfile
+reading and writing code is written by hand, one file per asset type:
+
+- the Xbox 360 fastfile stores every value big-endian, in the console build's own record layouts, which have other
+  sizes and offsets than the PC structures the generator works from;
+- a pointer in a record is either a block offset or a marker for data that follows, and data the game's own linker
+  shares between assets (strings, sound names, model surfaces, clip map planes) has to be shared the same way for a
+  stock fastfile to come out byte for byte the same;
+- some asset types store their counts and sub-records in the order the game's loader reads them, not in the order of
+  the structure.
+
+The files use the same names and folders as the generated code of the other games, so an asset type can move to
+generated code once the generator supports console layouts. Every stock fastfile is dumped and built again before a
+release to check this code. The details: [docs/IW5XenonZoneCode.md](docs/IW5XenonZoneCode.md).
 
 ## Requirements
 
@@ -121,7 +139,8 @@ Every stock fastfile is dumped, rebuilt and compared before a release. Details:
   asset type and its dump format.
 - [docs/IW5XenonZoneCode.md](docs/IW5XenonZoneCode.md): why the zone code is hand-written and how it is checked.
 - [docs/release-notes/iw5xenon-1.md](docs/release-notes/iw5xenon-1.md): release notes.
-- [openassettools.dev](https://openassettools.dev) and [README.upstream.md](README.upstream.md): upstream OAT.
+- [openassettools.dev](https://openassettools.dev) and [Laupetin's README](README.upstream.md): OpenAssetTools by
+  Laupetin.
 
 ## Known limits
 
@@ -133,7 +152,7 @@ Every stock fastfile is dumped, rebuilt and compared before a release. Details:
   many materials can fail to load.
 - New sounds need the Xbox 360 SDK's `xma2encode` (2 KB blocks), which is not a public download.
 - Models built from glTF carry no collision; new attachment tags are not supported.
-- `ModMan` and the other games are as upstream and were not checked further for this release.
+- `ModMan` and the other games are as in Laupetin's OpenAssetTools and were not checked further for this release.
 
 What is proven and what is not: the [Status](https://xecli.github.io/OpenAssetTools/status/) page. More in
 [Limits](docs/IW5XenonGuide.md#limits).
@@ -141,8 +160,8 @@ What is proven and what is not: the [Status](https://xecli.github.io/OpenAssetTo
 ## Get help
 
 - **Discord:** ask in `#help` on the XeCLI Discord: https://discord.gg/7fyndzCjkk
-- **GitHub Issues:** report a bug on [xecli/OpenAssetTools](https://github.com/xecli/OpenAssetTools/issues), not
-  upstream, for anything about `IW5Xenon`. See [CONTRIBUTING.md](CONTRIBUTING.md).
+- **GitHub Issues:** report a bug on [xecli/OpenAssetTools](https://github.com/xecli/OpenAssetTools/issues), not on
+  Laupetin's OpenAssetTools, for anything about `IW5Xenon`. See [CONTRIBUTING.md](CONTRIBUTING.md).
 - **Docs:** the [Get help](https://xecli.github.io/OpenAssetTools/guide/get-help/) page says what to check first.
 
 Attach to a report:
@@ -167,7 +186,7 @@ Clone with Git (the submodules are needed), then:
 
 The binaries are written to `build/bin/<Configuration>_<platform>/`. The full instructions are on the site's
 [Building from source](https://xecli.github.io/OpenAssetTools/development/building/) page and in
-[README.upstream.md](README.upstream.md#building-oat).
+[Laupetin's README](README.upstream.md#building-oat).
 
 ## Related projects
 
@@ -178,12 +197,13 @@ It is a separate project with its own documentation.
 
 If you'd like to support development, you can do so on Patreon: https://www.patreon.com/c/XeCLI.
 
-## Credits and upstream
+## Credits
 
-This repository is a fork of [Laupetin/OpenAssetTools](https://github.com/Laupetin/OpenAssetTools), based on upstream
-after v0.34.1. Upstream provides the tool suite itself (Linker, Unlinker, ImageConverter, ModMan), the asset formats
-and support for the PC games; this fork adds the `IW5Xenon` game, `MapPackager`, `XenonImageConverter` and fixes in the
-shared code that also apply to the PC games. Upstream's README is kept as [README.upstream.md](README.upstream.md).
+This repository is a fork of [Laupetin/OpenAssetTools](https://github.com/Laupetin/OpenAssetTools), based on its state
+after v0.34.1. Laupetin's OpenAssetTools provides the tool suite itself (Linker, Unlinker, ImageConverter, ModMan), the
+asset formats and support for the PC games; this fork adds the `IW5Xenon` game, `MapPackager`, `XenonImageConverter` and
+fixes in the shared code that also apply to the PC games. Laupetin's README is kept as
+[README.upstream.md](README.upstream.md).
 
 - OpenAssetTools by [Laupetin](https://github.com/Laupetin) and the OpenAssetTools contributors.
 - IW5 Xbox 360 support in this fork by XeCLI.
@@ -192,5 +212,5 @@ shared code that also apply to the PC games. Upstream's README is kept as [READM
 
 ## Licence
 
-GNU General Public License v3.0, as upstream OpenAssetTools: see [LICENSE](LICENSE). Extracting the contents of game
+GNU General Public License v3.0, as OpenAssetTools: see [LICENSE](LICENSE). Extracting the contents of game
 files does not grant you any rights to them; all rights remain with their owners.
