@@ -12,8 +12,6 @@
   <a href="https://x.com/saveeditors"><img src="docs/images/button-x.svg" width="250" height="40" alt="Follow us on X: @saveeditors"></a>
 </p>
 
-# OpenAssetTools IW5 Xbox 360
-
 **Release: OpenAssetTools IW5 Xbox 360 v1.0.0** (tag `xenon-v1.0.0`)
 
 **Documentation: [xecli.github.io/OpenAssetTools](https://xecli.github.io/OpenAssetTools/)**: the guide, a page for
